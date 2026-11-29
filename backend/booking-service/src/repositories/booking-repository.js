@@ -1,5 +1,5 @@
 const { AppError } = require("../../../shared/lib/errors");
-const { prisma } = require("../../../shared/data/prisma");
+const { prisma } = require("../data/prisma");
 const { BOOKING_STATES, SLOT_STATES } = require("../../../shared/constants/booking");
 
 /** Khoảng [start,end) của hai đặt chỗ có giao trên trục thời gian cùng ngày. */
@@ -629,11 +629,11 @@ class BookingRepository {
       status: { in: [BOOKING_STATES.CONFIRMED, BOOKING_STATES.CHECKED_IN] },
       ...(from || to
         ? {
-            createdAt: {
-              ...(from ? { gte: new Date(from) } : {}),
-              ...(to ? { lte: new Date(to) } : {}),
-            },
-          }
+          createdAt: {
+            ...(from ? { gte: new Date(from) } : {}),
+            ...(to ? { lte: new Date(to) } : {}),
+          },
+        }
         : {}),
     };
     return prisma.booking.findMany({

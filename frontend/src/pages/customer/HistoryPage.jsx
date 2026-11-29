@@ -1,4 +1,4 @@
-﻿import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation } from 'react-router-dom';
 import { Search, Filter, Eye, Calendar, ChevronLeft, ChevronRight, X, AlertCircle, CalendarSync } from 'lucide-react';

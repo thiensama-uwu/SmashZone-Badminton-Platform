@@ -1,23 +1,33 @@
-const { PrismaClient } = require("../shared/generated/prisma");
+const { prisma: authPrisma } = require("../auth-service/src/data/prisma");
+const { prisma: userPrisma } = require("../user-service/src/data/prisma");
+const { prisma: courtPrisma } = require("../court-service/src/data/prisma");
+const { prisma: bookingPrisma } = require("../booking-service/src/data/prisma");
+const { prisma: paymentPrisma } = require("../payment-service/src/data/prisma");
 const { hashPassword } = require("../shared/utils/password");
 const { assertSeedAllowed } = require("./seed-guard");
 
-const prisma = new PrismaClient();
+const clients = {
+  auth: authPrisma,
+  user: userPrisma,
+  court: courtPrisma,
+  booking: bookingPrisma,
+  payment: paymentPrisma,
+};
 
 async function main() {
-  await assertSeedAllowed(prisma);
+  await assertSeedAllowed(clients);
 
-  const roleAdmin = await prisma.role.upsert({
+  const roleAdmin = await authPrisma.role.upsert({
     where: { code: "admin" },
     update: {},
     create: { code: "admin", name: "Admin" },
   });
-  const roleStaff = await prisma.role.upsert({
+  const roleStaff = await authPrisma.role.upsert({
     where: { code: "staff" },
     update: {},
     create: { code: "staff", name: "Staff" },
   });
-  const roleCustomer = await prisma.role.upsert({
+  const roleCustomer = await authPrisma.role.upsert({
     where: { code: "customer" },
     update: {},
     create: { code: "customer", name: "Customer" },
@@ -26,7 +36,7 @@ async function main() {
   const adminPassword = await hashPassword("Password@123");
   const staffPassword = await hashPassword("Password@123");
 
-  const admin = await prisma.authUser.upsert({
+  const admin = await authPrisma.authUser.upsert({
     where: { email: "admin@badminton.local" },
     update: { passwordHash: adminPassword },
     create: {
@@ -39,7 +49,7 @@ async function main() {
     include: { userRoles: true },
   });
 
-  const staff = await prisma.authUser.upsert({
+  const staff = await authPrisma.authUser.upsert({
     where: { email: "staff@badminton.local" },
     update: { passwordHash: staffPassword },
     create: {
@@ -52,7 +62,7 @@ async function main() {
     include: { userRoles: true },
   });
 
-  await prisma.userProfile.upsert({
+  await userPrisma.userProfile.upsert({
     where: { userId: admin.id },
     update: {},
     create: {
@@ -62,7 +72,7 @@ async function main() {
     },
   });
 
-  await prisma.userProfile.upsert({
+  await userPrisma.userProfile.upsert({
     where: { userId: staff.id },
     update: {},
     create: {
@@ -137,7 +147,7 @@ async function main() {
   ];
 
   for (const c of courtsData) {
-    const court = await prisma.court.upsert({
+    const court = await courtPrisma.court.upsert({
       where: { id: c.id },
       update: {},
       create: {
@@ -153,7 +163,7 @@ async function main() {
     });
 
     for (const slot of slotSeeds) {
-      await prisma.courtSlotTemplate.upsert({
+      await courtPrisma.courtSlotTemplate.upsert({
         where: { id: `${c.id}_${slot.id}` },
         update: {},
         create: {
@@ -165,7 +175,7 @@ async function main() {
       });
     }
 
-    await prisma.priceSchedule.upsert({
+    await courtPrisma.priceSchedule.upsert({
       where: { id: `price_default_${c.id}` },
       update: {},
       create: {
@@ -178,7 +188,7 @@ async function main() {
       },
     });
 
-    await prisma.priceSchedule.upsert({
+    await courtPrisma.priceSchedule.upsert({
       where: { id: `price_peak_${c.id}` },
       update: {},
       create: {
@@ -193,7 +203,7 @@ async function main() {
       },
     });
 
-    await prisma.policy.upsert({
+    await courtPrisma.policy.upsert({
       where: { id: `policy_${c.id}` },
       update: {},
       create: {
@@ -216,5 +226,5 @@ main()
     process.exit(1);
   })
   .finally(async () => {
-    await prisma.$disconnect();
+    await Promise.all(Object.values(clients).map((c) => c.$disconnect()));
   });

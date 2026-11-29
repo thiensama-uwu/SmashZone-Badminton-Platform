@@ -1,0 +1,39 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("USER_DATABASE_URL")
+}
+
+model UserProfile {
+  id        String            @id @default(cuid())
+  userId    String            @unique @map("user_id")
+  email     String
+  fullName  String            @map("full_name")
+  phone     String?           @unique
+  gender    String?
+  birthDate DateTime?         @map("birth_date")
+  avatarUrl String?           @map("avatar_url")
+  version   Int               @default(1)
+  createdAt DateTime          @default(now()) @map("created_at")
+  updatedAt DateTime          @updatedAt @map("updated_at")
+  auditLogs ProfileAuditLog[]
+
+  @@map("user_profiles")
+}
+
+model ProfileAuditLog {
+  id        String      @id @default(cuid())
+  profileId String      @map("profile_id")
+  action    String
+  changedBy String?     @map("changed_by")
+  payload   Json?
+  createdAt DateTime    @default(now()) @map("created_at")
+  profile   UserProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@map("profile_audit_logs")
+}
+

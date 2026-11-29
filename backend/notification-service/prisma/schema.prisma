@@ -1,0 +1,53 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("NOTIFICATION_DATABASE_URL")
+}
+
+model Notification {
+  id            String            @id @default(cuid())
+  userId        String            @map("user_id")
+  eventType     String            @map("event_type")
+  aggregateId   String            @map("aggregate_id")
+  channel       String
+  message       String
+  payload       Json?
+  readAt        DateTime?         @map("read_at")
+  dedupKey      String            @unique @map("dedup_key")
+  correlationId String?           @map("correlation_id")
+  createdAt     DateTime          @default(now()) @map("created_at")
+  updatedAt     DateTime          @updatedAt @map("updated_at")
+  attempts      DeliveryAttempt[]
+
+  @@index([userId, createdAt])
+  @@map("notifications")
+}
+
+model PushSubscription {
+  id         String   @id @default(cuid())
+  userId     String   @unique @map("user_id")
+  endpoint   String
+  publicKey  String   @map("public_key")
+  authSecret String   @map("auth_secret")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@map("push_subscriptions")
+}
+
+model DeliveryAttempt {
+  id             String       @id @default(cuid())
+  notificationId String       @map("notification_id")
+  attempt        Int
+  status         String
+  nextRetryAt    DateTime?    @map("next_retry_at")
+  createdAt      DateTime     @default(now()) @map("created_at")
+  notification   Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+
+  @@map("delivery_attempts")
+}
+

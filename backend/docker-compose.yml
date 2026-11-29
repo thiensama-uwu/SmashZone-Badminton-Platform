@@ -4,11 +4,12 @@ services:
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: project_cnm
+      POSTGRES_DB: postgres
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - ../infra/postgres/init-databases.sql:/docker-entrypoint-initdb.d/01-init-databases.sql:ro
 
   rabbitmq:
     image: rabbitmq:3.13-management

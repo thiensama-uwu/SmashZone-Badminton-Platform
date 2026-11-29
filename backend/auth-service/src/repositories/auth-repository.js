@@ -1,4 +1,4 @@
-const { prisma } = require("../../../shared/data/prisma");
+const { prisma } = require("../data/prisma");
 
 function mapAuthUser(record) {
   if (!record) {

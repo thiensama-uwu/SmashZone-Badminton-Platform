@@ -1,0 +1,106 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("PAYMENT_DATABASE_URL")
+}
+
+model Payment {
+  id                    String               @id @default(cuid())
+  bookingId             String               @map("booking_id")
+  userId                String               @map("user_id")
+  amount                Int
+  type                  String
+  status                String
+  providerReference     String               @map("provider_reference")
+  providerStatus        String               @map("provider_status")
+  providerTransactionId String?              @unique @map("provider_transaction_id")
+  expiresAt             DateTime             @map("expires_at")
+  createdAt             DateTime             @default(now()) @map("created_at")
+  updatedAt             DateTime             @updatedAt @map("updated_at")
+  refunds               Refund[]
+  transactions          PaymentTransaction[]
+
+  @@index([bookingId, type])
+  @@map("payments")
+}
+
+model Refund {
+  id                     String    @id @default(cuid())
+  paymentId              String    @map("payment_id")
+  bookingId              String    @map("booking_id")
+  amount                 Int
+  reason                 String
+  status                 String    @default("PENDING")
+  refundReference        String?   @unique @map("refund_reference")
+  refundBankName         String?   @map("refund_bank_name")
+  refundAccountNumber    String?   @map("refund_account_number")
+  refundAccountName      String?   @map("refund_account_name")
+  providerTransactionId  String?   @unique @map("provider_transaction_id")
+  manualTransferMarkedAt DateTime? @map("manual_transfer_marked_at")
+  manualTransferMarkedBy String?   @map("manual_transfer_marked_by")
+  completedAt            DateTime? @map("completed_at")
+  completedBy            String?   @map("completed_by")
+  completedVia           String?   @map("completed_via")
+  manualProofNote        String?   @map("manual_proof_note")
+  failureReason          String?   @map("failure_reason")
+  lastMismatchReason     String?   @map("last_mismatch_reason")
+  matchWindowExpiresAt   DateTime? @map("match_window_expires_at")
+  createdAt              DateTime  @default(now()) @map("created_at")
+  payment                Payment   @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+  @@index([bookingId, status])
+  @@map("refunds")
+}
+
+model PaymentTransaction {
+  id                    String   @id @default(cuid())
+  paymentId             String   @map("payment_id")
+  providerTransactionId String   @unique @map("provider_transaction_id")
+  status                String
+  payload               Json?
+  createdAt             DateTime @default(now()) @map("created_at")
+  payment               Payment  @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@map("payment_transactions")
+}
+
+model PaymentOutboxEvent {
+  id            String    @id @default(cuid())
+  eventId       String    @unique @map("event_id")
+  eventType     String    @map("event_type")
+  aggregateId   String    @map("aggregate_id")
+  schemaVersion String    @map("schema_version")
+  correlationId String?   @map("correlation_id")
+  payload       Json
+  publishedAt   DateTime? @map("published_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  @@index([publishedAt, createdAt])
+  @@map("outbox_events")
+}
+
+model PaymentWebhookLog {
+  id                    String   @id @default(cuid())
+  provider              String
+  providerTransactionId String?  @map("provider_transaction_id")
+  referenceCode         String?  @map("reference_code")
+  transferType          String?  @map("transfer_type")
+  transferAmount        Int?     @map("transfer_amount")
+  content               String?
+  matchedType           String   @map("matched_type")
+  matchedPaymentId      String?  @map("matched_payment_id")
+  matchedRefundId       String?  @map("matched_refund_id")
+  result                String
+  rawPayload            Json     @map("raw_payload")
+  createdAt             DateTime @default(now()) @map("created_at")
+
+  @@index([providerTransactionId])
+  @@index([matchedType, result, createdAt])
+  @@map("webhook_logs")
+}
+

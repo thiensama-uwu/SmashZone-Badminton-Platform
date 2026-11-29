@@ -1,4 +1,4 @@
-const { Prisma } = require("../../../shared/generated/prisma");
+const { Prisma } = require("../data/prisma");
 const { AppError } = require("../../../shared/lib/errors");
 const { requestJson } = require("../../../shared/lib/http-client");
 const { createEvent } = require("../../../shared/events/envelope");

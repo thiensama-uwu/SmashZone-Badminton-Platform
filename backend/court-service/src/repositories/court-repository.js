@@ -1,4 +1,4 @@
-const { prisma } = require("../../../shared/data/prisma");
+const { prisma } = require("../data/prisma");
 
 const IMAGE_MARKER_PREFIX = "\n\n[[CB_IMAGES]]";
 

@@ -9,6 +9,8 @@ x-backend-depends: &backend-depends
     condition: service_healthy
   rabbitmq:
     condition: service_healthy
+  redis:
+    condition: service_healthy
 
 x-dev-volumes: &dev-volumes
   - ../backend/api-gateway/app.js:/app/backend/api-gateway/app.js
@@ -40,7 +42,6 @@ x-dev-volumes: &dev-volumes
   - ../backend/user-service/src:/app/backend/user-service/src
   - ../backend/docs:/app/backend/docs
   - ../backend/shared/constants:/app/backend/shared/constants
-  - ../backend/shared/data:/app/backend/shared/data
   - ../backend/shared/events:/app/backend/shared/events
   - ../backend/shared/http:/app/backend/shared/http
   - ../backend/shared/lib:/app/backend/shared/lib
@@ -53,26 +54,19 @@ x-node-dev-limits: &node-dev-limits
   mem_limit: 256m
   memswap_limit: 256m
 
-x-backend-service: &backend-service
-  build: *app-build
-  env_file: ../.env
-  environment:
-    NODE_ENV: development
-    NODE_OPTIONS: --max-old-space-size=128
-    DATABASE_URL: postgresql://postgres:postgres@postgres:5432/project_cnm?schema=public
-    AMQP_URL: amqp://rabbitmq:5672
-    REDIS_URL: redis://redis:6379
-    AUTH_SERVICE_URL: http://auth-service:3001
-    USER_SERVICE_URL: http://user-service:3002
-    COURT_SERVICE_URL: http://court-service:3003
-    BOOKING_SERVICE_URL: http://booking-service:3004
-    PAYMENT_SERVICE_URL: http://payment-service:3005
-    NOTIFICATION_SERVICE_URL: http://notification-service:3006
-    REPORT_SERVICE_URL: http://report-service:3007
-    REMINDER_SERVICE_URL: http://reminder-service:3008
-  volumes: *dev-volumes
-  depends_on: *backend-depends
-  <<: *node-dev-limits
+x-service-env: &service-env
+  NODE_ENV: development
+  NODE_OPTIONS: --max-old-space-size=128
+  AMQP_URL: amqp://rabbitmq:5672
+  REDIS_URL: redis://redis:6379
+  AUTH_SERVICE_URL: http://auth-service:3001
+  USER_SERVICE_URL: http://user-service:3002
+  COURT_SERVICE_URL: http://court-service:3003
+  BOOKING_SERVICE_URL: http://booking-service:3004
+  PAYMENT_SERVICE_URL: http://payment-service:3005
+  NOTIFICATION_SERVICE_URL: http://notification-service:3006
+  REPORT_SERVICE_URL: http://report-service:3007
+  REMINDER_SERVICE_URL: http://reminder-service:3008
 
 services:
   postgres:
@@ -83,27 +77,24 @@ services:
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: project_cnm
-    ports:
-      - "5432:5432"
+      POSTGRES_DB: postgres
+    ports: ["5432:5432"]
     volumes:
       - postgres_data_dev:/var/lib/postgresql/data
+      - ./postgres/init-databases.sql:/docker-entrypoint-initdb.d/01-init-databases.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d project_cnm"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d auth_db"]
       interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 10
 
   rabbitmq:
     image: rabbitmq:3.13-management
     cpus: "0.50"
     mem_limit: 512m
     memswap_limit: 512m
-    ports:
-      - "5672:5672"
-      - "15672:15672"
-    volumes:
-      - rabbitmq_data_dev:/var/lib/rabbitmq
+    ports: ["5672:5672", "15672:15672"]
+    volumes: [rabbitmq_data_dev:/var/lib/rabbitmq]
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "check_port_connectivity"]
       interval: 10s
@@ -115,10 +106,8 @@ services:
     cpus: "0.25"
     mem_limit: 128m
     memswap_limit: 128m
-    ports:
-      - "6379:6379"
-    volumes:
-      - redis_data_dev:/data
+    ports: ["6379:6379"]
+    volumes: [redis_data_dev:/data]
     command: redis-server --appendonly yes
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
@@ -128,124 +117,120 @@ services:
 
   db-setup:
     build: *app-build
-    command: sh -c "npm run db:push && npm run db:seed"
+    command: sh -c "npm run db:push && (npm run db:seed || true)"
     env_file: ../.env
     environment:
       NODE_OPTIONS: --max-old-space-size=256
+      AUTH_DATABASE_URL: postgresql://auth_svc:auth_pass@postgres:5432/auth_db?schema=public
+      USER_DATABASE_URL: postgresql://user_svc:user_pass@postgres:5432/user_db?schema=public
+      COURT_DATABASE_URL: postgresql://court_svc:court_pass@postgres:5432/court_db?schema=public
+      BOOKING_DATABASE_URL: postgresql://booking_svc:booking_pass@postgres:5432/booking_db?schema=public
+      PAYMENT_DATABASE_URL: postgresql://payment_svc:payment_pass@postgres:5432/payment_db?schema=public
+      NOTIFICATION_DATABASE_URL: postgresql://notification_svc:notification_pass@postgres:5432/notification_db?schema=public
+      REMINDER_DATABASE_URL: postgresql://reminder_svc:reminder_pass@postgres:5432/reminder_db?schema=public
     cpus: "0.50"
     mem_limit: 512m
     memswap_limit: 512m
-    volumes:
-      - ../backend/prisma:/app/backend/prisma
-      - ../backend/shared/utils:/app/backend/shared/utils
     depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    profiles:
-      - setup
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    profiles: ["setup"]
 
   api-gateway:
-    <<: *backend-service
+    build: *app-build
+    env_file: ../.env
+    environment: *service-env
+    volumes: *dev-volumes
+    <<: *node-dev-limits
     command: npm run dev:gateway
-    ports:
-      - "3000:3000"
-    depends_on:
-      postgres:
-        condition: service_healthy
-      rabbitmq:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
+    ports: ["3000:3000"]
+    depends_on: *backend-depends
 
   auth-service:
-    <<: *backend-service
+    build: *app-build
+    env_file: ../.env
+    environment:
+      <<: *service-env
+      AUTH_DATABASE_URL: postgresql://auth_svc:auth_pass@postgres:5432/auth_db?schema=public
+    volumes: *dev-volumes
+    <<: *node-dev-limits
     command: npm run dev:auth
-    depends_on:
-      postgres:
-        condition: service_healthy
-      rabbitmq:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
+    depends_on: *backend-depends
 
   user-service:
-    <<: *backend-service
+    build: *app-build
+    env_file: ../.env
+    environment:
+      <<: *service-env
+      USER_DATABASE_URL: postgresql://user_svc:user_pass@postgres:5432/user_db?schema=public
+    volumes: *dev-volumes
+    <<: *node-dev-limits
     command: npm run dev:user
-    depends_on:
-      postgres:
-        condition: service_healthy
-      rabbitmq:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
+    depends_on: *backend-depends
 
   court-service:
-    <<: *backend-service
+    build: *app-build
+    env_file: ../.env
+    environment:
+      <<: *service-env
+      COURT_DATABASE_URL: postgresql://court_svc:court_pass@postgres:5432/court_db?schema=public
+    volumes: *dev-volumes
+    <<: *node-dev-limits
     command: npm run dev:court
-    depends_on:
-      postgres:
-        condition: service_healthy
-      rabbitmq:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
+    depends_on: *backend-depends
 
   booking-service:
-    <<: *backend-service
+    build: *app-build
+    env_file: ../.env
+    environment:
+      <<: *service-env
+      BOOKING_DATABASE_URL: postgresql://booking_svc:booking_pass@postgres:5432/booking_db?schema=public
+    volumes: *dev-volumes
+    <<: *node-dev-limits
     command: npm run dev:booking
-    depends_on:
-      postgres:
-        condition: service_healthy
-      rabbitmq:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
+    depends_on: *backend-depends
 
   payment-service:
-    <<: *backend-service
+    build: *app-build
+    env_file: ../.env
+    environment:
+      <<: *service-env
+      PAYMENT_DATABASE_URL: postgresql://payment_svc:payment_pass@postgres:5432/payment_db?schema=public
+    volumes: *dev-volumes
+    <<: *node-dev-limits
     command: npm run dev:payment
-    depends_on:
-      postgres:
-        condition: service_healthy
-      rabbitmq:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
+    depends_on: *backend-depends
 
   notification-service:
-    <<: *backend-service
+    build: *app-build
+    env_file: ../.env
+    environment:
+      <<: *service-env
+      NOTIFICATION_DATABASE_URL: postgresql://notification_svc:notification_pass@postgres:5432/notification_db?schema=public
+    volumes: *dev-volumes
+    <<: *node-dev-limits
     command: npm run dev:notification
-    depends_on:
-      postgres:
-        condition: service_healthy
-      rabbitmq:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
+    depends_on: *backend-depends
 
   report-service:
-    <<: *backend-service
+    build: *app-build
+    env_file: ../.env
+    environment: *service-env
+    volumes: *dev-volumes
+    <<: *node-dev-limits
     command: npm run dev:report
-    depends_on:
-      postgres:
-        condition: service_healthy
-      rabbitmq:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
+    depends_on: *backend-depends
 
   reminder-service:
-    <<: *backend-service
+    build: *app-build
+    env_file: ../.env
+    environment:
+      <<: *service-env
+      REMINDER_DATABASE_URL: postgresql://reminder_svc:reminder_pass@postgres:5432/reminder_db?schema=public
+    volumes: *dev-volumes
+    <<: *node-dev-limits
     command: npm run dev:reminder
-    depends_on:
-      postgres:
-        condition: service_healthy
-      rabbitmq:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
+    depends_on: *backend-depends
 
 volumes:
   postgres_data_dev:

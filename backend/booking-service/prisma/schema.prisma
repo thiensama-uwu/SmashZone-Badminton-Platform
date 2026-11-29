@@ -1,0 +1,87 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("BOOKING_DATABASE_URL")
+}
+
+model Booking {
+  id                String            @id @default(cuid())
+  bookingCode       String            @unique @map("booking_code")
+  userId            String?           @map("user_id")
+  courtId           String            @map("court_id")
+  date              String
+  startTime         String            @map("start_time")
+  endTime           String            @map("end_time")
+  status            String
+  origin            String
+  createdBy         String            @map("created_by")
+  cancelledBy       String?           @map("cancelled_by")
+  cancelReason      String?           @map("cancel_reason")
+  totalAmount       Int               @map("total_amount")
+  pricingSnapshot   Json              @map("pricing_snapshot")
+  policySnapshot    Json              @map("policy_snapshot")
+  paymentScenario   Json?             @map("payment_scenario")
+  rescheduleContext Json?             @map("reschedule_context")
+  holdExpiredAt     DateTime?         @map("hold_expired_at")
+  version           Int               @default(1)
+  createdAt         DateTime          @default(now()) @map("created_at")
+  updatedAt         DateTime          @updatedAt @map("updated_at")
+  histories         BookingHistory[]
+  reservations      SlotReservation[]
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([date, status])
+  @@index([status, holdExpiredAt])
+  @@map("bookings")
+}
+
+model BookingHistory {
+  id        String   @id @default(cuid())
+  bookingId String   @map("booking_id")
+  userId    String?  @map("user_id")
+  action    String
+  status    String
+  payload   Json?
+  createdAt DateTime @default(now()) @map("created_at")
+  booking   Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@map("booking_histories")
+}
+
+model SlotReservation {
+  id            String    @id @default(cuid())
+  bookingId     String    @map("booking_id")
+  courtId       String    @map("court_id")
+  date          String
+  startTime     String    @map("start_time")
+  endTime       String    @map("end_time")
+  status        String
+  holdExpiredAt DateTime? @map("hold_expired_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+  booking       Booking   @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([courtId, date, startTime, endTime])
+  @@index([status])
+  @@map("slot_reservations")
+}
+
+model BookingOutboxEvent {
+  id            String    @id @default(cuid())
+  eventId       String    @unique @map("event_id")
+  eventType     String    @map("event_type")
+  aggregateId   String    @map("aggregate_id")
+  schemaVersion String    @map("schema_version")
+  correlationId String?   @map("correlation_id")
+  payload       Json
+  publishedAt   DateTime? @map("published_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  @@index([publishedAt, createdAt])
+  @@map("outbox_events")
+}
+

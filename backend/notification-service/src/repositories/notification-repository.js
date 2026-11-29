@@ -1,4 +1,4 @@
-const { prisma } = require("../../../shared/data/prisma");
+const { prisma } = require("../data/prisma");
 
 class NotificationRepository {
   async saveSubscription(userId, subscription) {

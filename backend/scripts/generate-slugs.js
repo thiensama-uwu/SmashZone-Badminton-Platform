@@ -1,4 +1,4 @@
-const { prisma } = require('../shared/data/prisma');
+const { prisma } = require('../court-service/src/data/prisma');
 
 function generateSlug(name) {
   return name
@@ -13,7 +13,7 @@ function generateSlug(name) {
 
 async function generateSlugs() {
   console.log('Generating slugs for existing courts...');
-  
+
   const courts = await prisma.court.findMany({
     where: { slug: null }
   });
@@ -22,29 +22,29 @@ async function generateSlugs() {
 
   for (const court of courts) {
     const slug = generateSlug(court.name);
-    
+
     // Ensure slug is unique by adding a number if needed
     let uniqueSlug = slug;
     let counter = 1;
-    
+
     while (true) {
       const existing = await prisma.court.findFirst({
         where: { slug: uniqueSlug }
       });
-      
+
       if (!existing || existing.id === court.id) {
         break;
       }
-      
+
       uniqueSlug = `${slug}-${counter}`;
       counter++;
     }
-    
+
     await prisma.court.update({
       where: { id: court.id },
       data: { slug: uniqueSlug }
     });
-    
+
     console.log(`Updated court "${court.name}" with slug: ${uniqueSlug}`);
   }
 

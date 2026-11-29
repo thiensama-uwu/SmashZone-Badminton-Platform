@@ -7,8 +7,8 @@
   ],
   "scripts": {
     "install:all": "npm install --workspaces",
-    "prisma:generate": "prisma generate --schema backend/prisma/schema.prisma",
-    "db:push": "prisma db push --schema backend/prisma/schema.prisma --accept-data-loss",
+    "prisma:generate": "node backend/scripts/prisma-all.js generate",
+    "db:push": "node backend/scripts/prisma-all.js push",
     "db:seed": "node backend/prisma/seed.js",
     "db:cleanup:testdata": "node backend/prisma/cleanup-test-data.js",
     "audit:api": "powershell -ExecutionPolicy Bypass -File backend/scripts/api-access-audit.ps1",

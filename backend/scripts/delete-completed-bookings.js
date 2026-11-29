@@ -1,7 +1,5 @@
 require('dotenv').config({ path: '../.env' });
-const { PrismaClient } = require('../shared/generated/prisma');
-
-const prisma = new PrismaClient();
+const { prisma } = require('../booking-service/src/data/prisma');
 
 const bookingCodes = [
   'BK-1777970043310',
@@ -12,7 +10,7 @@ const bookingCodes = [
 async function deleteCompletedBookings() {
   try {
     console.log('Đang tìm các booking cần xóa...');
-    
+
     for (const code of bookingCodes) {
       const booking = await prisma.booking.findUnique({
         where: { bookingCode: code },
@@ -28,12 +26,12 @@ async function deleteCompletedBookings() {
       }
 
       console.log(`Đang xóa booking: ${code} - ${booking.status} - ${booking.totalAmount}đ`);
-      
+
       // Xóa booking (cascade sẽ tự động xóa reservations và histories)
       await prisma.booking.delete({
         where: { bookingCode: code }
       });
-      
+
       console.log(`Đã xóa booking: ${code}`);
     }
 

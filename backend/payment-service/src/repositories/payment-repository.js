@@ -1,4 +1,4 @@
-const { prisma } = require("../../../shared/data/prisma");
+const { prisma } = require("../data/prisma");
 
 function buildRefundReference(refundId) {
   return `RF${refundId.replace(/[^0-9A-Za-z]/g, "").toUpperCase().slice(0, 16).padEnd(16, "0")}`;

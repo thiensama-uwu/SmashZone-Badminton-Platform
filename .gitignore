@@ -70,4 +70,5 @@ docs/*
 !docs/screenshots/
 !docs/screenshots/**
 backend/.env.backup
+backend/*/src/generated/
 .gitnexus

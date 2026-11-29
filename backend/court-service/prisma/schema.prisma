@@ -1,0 +1,92 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("COURT_DATABASE_URL")
+}
+
+model Court {
+  id             String              @id @default(cuid())
+  branchId       String              @map("branch_id")
+  name           String
+  slug           String              @unique
+  surface        String
+  status         String              @default("ACTIVE")
+  description    String?
+  imageUrl       String?             @map("image_url")
+  address        String?
+  latitude       Float?
+  longitude      Float?
+  deletedAt      DateTime?           @map("deleted_at")
+  deletedBy      String?             @map("deleted_by")
+  createdAt      DateTime            @default(now()) @map("created_at")
+  updatedAt      DateTime            @updatedAt @map("updated_at")
+  slotTemplates  CourtSlotTemplate[]
+  priceSchedules PriceSchedule[]
+  policy         Policy?
+
+  @@index([status])
+  @@index([slug])
+  @@map("courts")
+}
+
+model CourtSlotTemplate {
+  id        String   @id @default(cuid())
+  courtId   String   @map("court_id")
+  startTime String   @map("start_time")
+  endTime   String   @map("end_time")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  court     Court    @relation(fields: [courtId], references: [id], onDelete: Cascade)
+
+  @@map("court_slot_templates")
+}
+
+model PriceSchedule {
+  id        String   @id @default(cuid())
+  courtId   String   @map("court_id")
+  type      String
+  priority  Int
+  price     Int
+  startTime String?  @map("start_time")
+  endTime   String?  @map("end_time")
+  dates     String[]
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  court     Court    @relation(fields: [courtId], references: [id], onDelete: Cascade)
+
+  @@map("price_schedules")
+}
+
+model Policy {
+  id                    String   @id @default(cuid())
+  courtId               String   @unique @map("court_id")
+  depositPercent        Int      @default(50) @map("deposit_percent")
+  refundBeforeHours     Int      @default(24) @map("refund_before_hours")
+  refundPercent         Int      @default(100) @map("refund_percent")
+  rescheduleBeforeHours Int      @default(6) @map("reschedule_before_hours")
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+  court                 Court    @relation(fields: [courtId], references: [id], onDelete: Cascade)
+
+  @@map("policies")
+}
+
+model CourtOutboxEvent {
+  id            String    @id @default(cuid())
+  eventId       String    @unique @map("event_id")
+  eventType     String    @map("event_type")
+  aggregateId   String    @map("aggregate_id")
+  schemaVersion String    @map("schema_version")
+  correlationId String?   @map("correlation_id")
+  payload       Json
+  publishedAt   DateTime? @map("published_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  @@index([publishedAt, createdAt])
+  @@map("outbox_events")
+}
+
