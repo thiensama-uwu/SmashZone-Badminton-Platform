@@ -133,6 +133,11 @@ export type PushSubscription = $Result.DefaultSelection<Prisma.$PushSubscription
  * 
  */
 export type DeliveryAttempt = $Result.DefaultSelection<Prisma.$DeliveryAttemptPayload>
+/**
+ * Model ReminderLog
+ * 
+ */
+export type ReminderLog = $Result.DefaultSelection<Prisma.$ReminderLogPayload>
 
 /**
  * ##  Prisma Client ʲˢ
@@ -491,6 +496,16 @@ export class PrismaClient<
     * ```
     */
   get deliveryAttempt(): Prisma.DeliveryAttemptDelegate<ExtArgs, ClientOptions>;
+
+  /**
+   * `prisma.reminderLog`: Exposes CRUD operations for the **ReminderLog** model.
+    * Example usage:
+    * ```ts
+    * // Fetch zero or more ReminderLogs
+    * const reminderLogs = await prisma.reminderLog.findMany()
+    * ```
+    */
+  get reminderLog(): Prisma.ReminderLogDelegate<ExtArgs, ClientOptions>;
 }
 
 export namespace Prisma {
@@ -955,7 +970,8 @@ export namespace Prisma {
     PaymentWebhookLog: 'PaymentWebhookLog',
     Notification: 'Notification',
     PushSubscription: 'PushSubscription',
-    DeliveryAttempt: 'DeliveryAttempt'
+    DeliveryAttempt: 'DeliveryAttempt',
+    ReminderLog: 'ReminderLog'
   };
 
   export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -974,7 +990,7 @@ export namespace Prisma {
       omit: GlobalOmitOptions
     }
     meta: {
-      modelProps: "role" | "authUser" | "userRole" | "refreshSession" | "passwordResetOtp" | "userProfile" | "profileAuditLog" | "court" | "courtSlotTemplate" | "priceSchedule" | "policy" | "courtOutboxEvent" | "booking" | "bookingHistory" | "slotReservation" | "bookingOutboxEvent" | "payment" | "refund" | "paymentTransaction" | "paymentOutboxEvent" | "paymentWebhookLog" | "notification" | "pushSubscription" | "deliveryAttempt"
+      modelProps: "role" | "authUser" | "userRole" | "refreshSession" | "passwordResetOtp" | "userProfile" | "profileAuditLog" | "court" | "courtSlotTemplate" | "priceSchedule" | "policy" | "courtOutboxEvent" | "booking" | "bookingHistory" | "slotReservation" | "bookingOutboxEvent" | "payment" | "refund" | "paymentTransaction" | "paymentOutboxEvent" | "paymentWebhookLog" | "notification" | "pushSubscription" | "deliveryAttempt" | "reminderLog"
       txIsolationLevel: Prisma.TransactionIsolationLevel
     }
     model: {
@@ -2754,6 +2770,80 @@ export namespace Prisma {
           }
         }
       }
+      ReminderLog: {
+        payload: Prisma.$ReminderLogPayload<ExtArgs>
+        fields: Prisma.ReminderLogFieldRefs
+        operations: {
+          findUnique: {
+            args: Prisma.ReminderLogFindUniqueArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$ReminderLogPayload> | null
+          }
+          findUniqueOrThrow: {
+            args: Prisma.ReminderLogFindUniqueOrThrowArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$ReminderLogPayload>
+          }
+          findFirst: {
+            args: Prisma.ReminderLogFindFirstArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$ReminderLogPayload> | null
+          }
+          findFirstOrThrow: {
+            args: Prisma.ReminderLogFindFirstOrThrowArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$ReminderLogPayload>
+          }
+          findMany: {
+            args: Prisma.ReminderLogFindManyArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$ReminderLogPayload>[]
+          }
+          create: {
+            args: Prisma.ReminderLogCreateArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$ReminderLogPayload>
+          }
+          createMany: {
+            args: Prisma.ReminderLogCreateManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          createManyAndReturn: {
+            args: Prisma.ReminderLogCreateManyAndReturnArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$ReminderLogPayload>[]
+          }
+          delete: {
+            args: Prisma.ReminderLogDeleteArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$ReminderLogPayload>
+          }
+          update: {
+            args: Prisma.ReminderLogUpdateArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$ReminderLogPayload>
+          }
+          deleteMany: {
+            args: Prisma.ReminderLogDeleteManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          updateMany: {
+            args: Prisma.ReminderLogUpdateManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          updateManyAndReturn: {
+            args: Prisma.ReminderLogUpdateManyAndReturnArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$ReminderLogPayload>[]
+          }
+          upsert: {
+            args: Prisma.ReminderLogUpsertArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$ReminderLogPayload>
+          }
+          aggregate: {
+            args: Prisma.ReminderLogAggregateArgs<ExtArgs>
+            result: $Utils.Optional<AggregateReminderLog>
+          }
+          groupBy: {
+            args: Prisma.ReminderLogGroupByArgs<ExtArgs>
+            result: $Utils.Optional<ReminderLogGroupByOutputType>[]
+          }
+          count: {
+            args: Prisma.ReminderLogCountArgs<ExtArgs>
+            result: $Utils.Optional<ReminderLogCountAggregateOutputType> | number
+          }
+        }
+      }
     }
   } & {
     other: {
@@ -2874,6 +2964,7 @@ export namespace Prisma {
     notification?: NotificationOmit
     pushSubscription?: PushSubscriptionOmit
     deliveryAttempt?: DeliveryAttemptOmit
+    reminderLog?: ReminderLogOmit
   }
 
   /* Types for Logging */
@@ -30238,6 +30329,1126 @@ export namespace Prisma {
 
 
   /**
+   * Model ReminderLog
+   */
+
+  export type AggregateReminderLog = {
+    _count: ReminderLogCountAggregateOutputType | null
+    _avg: ReminderLogAvgAggregateOutputType | null
+    _sum: ReminderLogSumAggregateOutputType | null
+    _min: ReminderLogMinAggregateOutputType | null
+    _max: ReminderLogMaxAggregateOutputType | null
+  }
+
+  export type ReminderLogAvgAggregateOutputType = {
+    leadHours: number | null
+  }
+
+  export type ReminderLogSumAggregateOutputType = {
+    leadHours: number | null
+  }
+
+  export type ReminderLogMinAggregateOutputType = {
+    id: string | null
+    bookingId: string | null
+    userId: string | null
+    courtId: string | null
+    bookingDate: string | null
+    startTime: string | null
+    endTime: string | null
+    leadHours: number | null
+    status: string | null
+    dedupKey: string | null
+    remindedAt: Date | null
+    createdAt: Date | null
+  }
+
+  export type ReminderLogMaxAggregateOutputType = {
+    id: string | null
+    bookingId: string | null
+    userId: string | null
+    courtId: string | null
+    bookingDate: string | null
+    startTime: string | null
+    endTime: string | null
+    leadHours: number | null
+    status: string | null
+    dedupKey: string | null
+    remindedAt: Date | null
+    createdAt: Date | null
+  }
+
+  export type ReminderLogCountAggregateOutputType = {
+    id: number
+    bookingId: number
+    userId: number
+    courtId: number
+    bookingDate: number
+    startTime: number
+    endTime: number
+    leadHours: number
+    status: number
+    dedupKey: number
+    remindedAt: number
+    createdAt: number
+    _all: number
+  }
+
+
+  export type ReminderLogAvgAggregateInputType = {
+    leadHours?: true
+  }
+
+  export type ReminderLogSumAggregateInputType = {
+    leadHours?: true
+  }
+
+  export type ReminderLogMinAggregateInputType = {
+    id?: true
+    bookingId?: true
+    userId?: true
+    courtId?: true
+    bookingDate?: true
+    startTime?: true
+    endTime?: true
+    leadHours?: true
+    status?: true
+    dedupKey?: true
+    remindedAt?: true
+    createdAt?: true
+  }
+
+  export type ReminderLogMaxAggregateInputType = {
+    id?: true
+    bookingId?: true
+    userId?: true
+    courtId?: true
+    bookingDate?: true
+    startTime?: true
+    endTime?: true
+    leadHours?: true
+    status?: true
+    dedupKey?: true
+    remindedAt?: true
+    createdAt?: true
+  }
+
+  export type ReminderLogCountAggregateInputType = {
+    id?: true
+    bookingId?: true
+    userId?: true
+    courtId?: true
+    bookingDate?: true
+    startTime?: true
+    endTime?: true
+    leadHours?: true
+    status?: true
+    dedupKey?: true
+    remindedAt?: true
+    createdAt?: true
+    _all?: true
+  }
+
+  export type ReminderLogAggregateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Filter which ReminderLog to aggregate.
+     */
+    where?: ReminderLogWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of ReminderLogs to fetch.
+     */
+    orderBy?: ReminderLogOrderByWithRelationInput | ReminderLogOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the start position
+     */
+    cursor?: ReminderLogWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` ReminderLogs from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` ReminderLogs.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Count returned ReminderLogs
+    **/
+    _count?: true | ReminderLogCountAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to average
+    **/
+    _avg?: ReminderLogAvgAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to sum
+    **/
+    _sum?: ReminderLogSumAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to find the minimum value
+    **/
+    _min?: ReminderLogMinAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to find the maximum value
+    **/
+    _max?: ReminderLogMaxAggregateInputType
+  }
+
+  export type GetReminderLogAggregateType<T extends ReminderLogAggregateArgs> = {
+        [P in keyof T & keyof AggregateReminderLog]: P extends '_count' | 'count'
+      ? T[P] extends true
+        ? number
+        : GetScalarType<T[P], AggregateReminderLog[P]>
+      : GetScalarType<T[P], AggregateReminderLog[P]>
+  }
+
+
+
+
+  export type ReminderLogGroupByArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    where?: ReminderLogWhereInput
+    orderBy?: ReminderLogOrderByWithAggregationInput | ReminderLogOrderByWithAggregationInput[]
+    by: ReminderLogScalarFieldEnum[] | ReminderLogScalarFieldEnum
+    having?: ReminderLogScalarWhereWithAggregatesInput
+    take?: number
+    skip?: number
+    _count?: ReminderLogCountAggregateInputType | true
+    _avg?: ReminderLogAvgAggregateInputType
+    _sum?: ReminderLogSumAggregateInputType
+    _min?: ReminderLogMinAggregateInputType
+    _max?: ReminderLogMaxAggregateInputType
+  }
+
+  export type ReminderLogGroupByOutputType = {
+    id: string
+    bookingId: string
+    userId: string
+    courtId: string
+    bookingDate: string
+    startTime: string
+    endTime: string
+    leadHours: number
+    status: string
+    dedupKey: string
+    remindedAt: Date
+    createdAt: Date
+    _count: ReminderLogCountAggregateOutputType | null
+    _avg: ReminderLogAvgAggregateOutputType | null
+    _sum: ReminderLogSumAggregateOutputType | null
+    _min: ReminderLogMinAggregateOutputType | null
+    _max: ReminderLogMaxAggregateOutputType | null
+  }
+
+  type GetReminderLogGroupByPayload<T extends ReminderLogGroupByArgs> = Prisma.PrismaPromise<
+    Array<
+      PickEnumerable<ReminderLogGroupByOutputType, T['by']> &
+        {
+          [P in ((keyof T) & (keyof ReminderLogGroupByOutputType))]: P extends '_count'
+            ? T[P] extends boolean
+              ? number
+              : GetScalarType<T[P], ReminderLogGroupByOutputType[P]>
+            : GetScalarType<T[P], ReminderLogGroupByOutputType[P]>
+        }
+      >
+    >
+
+
+  export type ReminderLogSelect<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    id?: boolean
+    bookingId?: boolean
+    userId?: boolean
+    courtId?: boolean
+    bookingDate?: boolean
+    startTime?: boolean
+    endTime?: boolean
+    leadHours?: boolean
+    status?: boolean
+    dedupKey?: boolean
+    remindedAt?: boolean
+    createdAt?: boolean
+  }, ExtArgs["result"]["reminderLog"]>
+
+  export type ReminderLogSelectCreateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    id?: boolean
+    bookingId?: boolean
+    userId?: boolean
+    courtId?: boolean
+    bookingDate?: boolean
+    startTime?: boolean
+    endTime?: boolean
+    leadHours?: boolean
+    status?: boolean
+    dedupKey?: boolean
+    remindedAt?: boolean
+    createdAt?: boolean
+  }, ExtArgs["result"]["reminderLog"]>
+
+  export type ReminderLogSelectUpdateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    id?: boolean
+    bookingId?: boolean
+    userId?: boolean
+    courtId?: boolean
+    bookingDate?: boolean
+    startTime?: boolean
+    endTime?: boolean
+    leadHours?: boolean
+    status?: boolean
+    dedupKey?: boolean
+    remindedAt?: boolean
+    createdAt?: boolean
+  }, ExtArgs["result"]["reminderLog"]>
+
+  export type ReminderLogSelectScalar = {
+    id?: boolean
+    bookingId?: boolean
+    userId?: boolean
+    courtId?: boolean
+    bookingDate?: boolean
+    startTime?: boolean
+    endTime?: boolean
+    leadHours?: boolean
+    status?: boolean
+    dedupKey?: boolean
+    remindedAt?: boolean
+    createdAt?: boolean
+  }
+
+  export type ReminderLogOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "bookingId" | "userId" | "courtId" | "bookingDate" | "startTime" | "endTime" | "leadHours" | "status" | "dedupKey" | "remindedAt" | "createdAt", ExtArgs["result"]["reminderLog"]>
+
+  export type $ReminderLogPayload<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    name: "ReminderLog"
+    objects: {}
+    scalars: $Extensions.GetPayloadResult<{
+      id: string
+      bookingId: string
+      userId: string
+      courtId: string
+      bookingDate: string
+      startTime: string
+      endTime: string
+      leadHours: number
+      status: string
+      dedupKey: string
+      remindedAt: Date
+      createdAt: Date
+    }, ExtArgs["result"]["reminderLog"]>
+    composites: {}
+  }
+
+  type ReminderLogGetPayload<S extends boolean | null | undefined | ReminderLogDefaultArgs> = $Result.GetResult<Prisma.$ReminderLogPayload, S>
+
+  type ReminderLogCountArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> =
+    Omit<ReminderLogFindManyArgs, 'select' | 'include' | 'distinct' | 'omit'> & {
+      select?: ReminderLogCountAggregateInputType | true
+    }
+
+  export interface ReminderLogDelegate<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs, GlobalOmitOptions = {}> {
+    [K: symbol]: { types: Prisma.TypeMap<ExtArgs>['model']['ReminderLog'], meta: { name: 'ReminderLog' } }
+    /**
+     * Find zero or one ReminderLog that matches the filter.
+     * @param {ReminderLogFindUniqueArgs} args - Arguments to find a ReminderLog
+     * @example
+     * // Get one ReminderLog
+     * const reminderLog = await prisma.reminderLog.findUnique({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findUnique<T extends ReminderLogFindUniqueArgs>(args: SelectSubset<T, ReminderLogFindUniqueArgs<ExtArgs>>): Prisma__ReminderLogClient<$Result.GetResult<Prisma.$ReminderLogPayload<ExtArgs>, T, "findUnique", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find one ReminderLog that matches the filter or throw an error with `error.code='P2025'`
+     * if no matches were found.
+     * @param {ReminderLogFindUniqueOrThrowArgs} args - Arguments to find a ReminderLog
+     * @example
+     * // Get one ReminderLog
+     * const reminderLog = await prisma.reminderLog.findUniqueOrThrow({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findUniqueOrThrow<T extends ReminderLogFindUniqueOrThrowArgs>(args: SelectSubset<T, ReminderLogFindUniqueOrThrowArgs<ExtArgs>>): Prisma__ReminderLogClient<$Result.GetResult<Prisma.$ReminderLogPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find the first ReminderLog that matches the filter.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {ReminderLogFindFirstArgs} args - Arguments to find a ReminderLog
+     * @example
+     * // Get one ReminderLog
+     * const reminderLog = await prisma.reminderLog.findFirst({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findFirst<T extends ReminderLogFindFirstArgs>(args?: SelectSubset<T, ReminderLogFindFirstArgs<ExtArgs>>): Prisma__ReminderLogClient<$Result.GetResult<Prisma.$ReminderLogPayload<ExtArgs>, T, "findFirst", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find the first ReminderLog that matches the filter or
+     * throw `PrismaKnownClientError` with `P2025` code if no matches were found.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {ReminderLogFindFirstOrThrowArgs} args - Arguments to find a ReminderLog
+     * @example
+     * // Get one ReminderLog
+     * const reminderLog = await prisma.reminderLog.findFirstOrThrow({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findFirstOrThrow<T extends ReminderLogFindFirstOrThrowArgs>(args?: SelectSubset<T, ReminderLogFindFirstOrThrowArgs<ExtArgs>>): Prisma__ReminderLogClient<$Result.GetResult<Prisma.$ReminderLogPayload<ExtArgs>, T, "findFirstOrThrow", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find zero or more ReminderLogs that matches the filter.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {ReminderLogFindManyArgs} args - Arguments to filter and select certain fields only.
+     * @example
+     * // Get all ReminderLogs
+     * const reminderLogs = await prisma.reminderLog.findMany()
+     * 
+     * // Get first 10 ReminderLogs
+     * const reminderLogs = await prisma.reminderLog.findMany({ take: 10 })
+     * 
+     * // Only select the `id`
+     * const reminderLogWithIdOnly = await prisma.reminderLog.findMany({ select: { id: true } })
+     * 
+     */
+    findMany<T extends ReminderLogFindManyArgs>(args?: SelectSubset<T, ReminderLogFindManyArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$ReminderLogPayload<ExtArgs>, T, "findMany", GlobalOmitOptions>>
+
+    /**
+     * Create a ReminderLog.
+     * @param {ReminderLogCreateArgs} args - Arguments to create a ReminderLog.
+     * @example
+     * // Create one ReminderLog
+     * const ReminderLog = await prisma.reminderLog.create({
+     *   data: {
+     *     // ... data to create a ReminderLog
+     *   }
+     * })
+     * 
+     */
+    create<T extends ReminderLogCreateArgs>(args: SelectSubset<T, ReminderLogCreateArgs<ExtArgs>>): Prisma__ReminderLogClient<$Result.GetResult<Prisma.$ReminderLogPayload<ExtArgs>, T, "create", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Create many ReminderLogs.
+     * @param {ReminderLogCreateManyArgs} args - Arguments to create many ReminderLogs.
+     * @example
+     * // Create many ReminderLogs
+     * const reminderLog = await prisma.reminderLog.createMany({
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     *     
+     */
+    createMany<T extends ReminderLogCreateManyArgs>(args?: SelectSubset<T, ReminderLogCreateManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Create many ReminderLogs and returns the data saved in the database.
+     * @param {ReminderLogCreateManyAndReturnArgs} args - Arguments to create many ReminderLogs.
+     * @example
+     * // Create many ReminderLogs
+     * const reminderLog = await prisma.reminderLog.createManyAndReturn({
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * 
+     * // Create many ReminderLogs and only return the `id`
+     * const reminderLogWithIdOnly = await prisma.reminderLog.createManyAndReturn({
+     *   select: { id: true },
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * 
+     */
+    createManyAndReturn<T extends ReminderLogCreateManyAndReturnArgs>(args?: SelectSubset<T, ReminderLogCreateManyAndReturnArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$ReminderLogPayload<ExtArgs>, T, "createManyAndReturn", GlobalOmitOptions>>
+
+    /**
+     * Delete a ReminderLog.
+     * @param {ReminderLogDeleteArgs} args - Arguments to delete one ReminderLog.
+     * @example
+     * // Delete one ReminderLog
+     * const ReminderLog = await prisma.reminderLog.delete({
+     *   where: {
+     *     // ... filter to delete one ReminderLog
+     *   }
+     * })
+     * 
+     */
+    delete<T extends ReminderLogDeleteArgs>(args: SelectSubset<T, ReminderLogDeleteArgs<ExtArgs>>): Prisma__ReminderLogClient<$Result.GetResult<Prisma.$ReminderLogPayload<ExtArgs>, T, "delete", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Update one ReminderLog.
+     * @param {ReminderLogUpdateArgs} args - Arguments to update one ReminderLog.
+     * @example
+     * // Update one ReminderLog
+     * const reminderLog = await prisma.reminderLog.update({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: {
+     *     // ... provide data here
+     *   }
+     * })
+     * 
+     */
+    update<T extends ReminderLogUpdateArgs>(args: SelectSubset<T, ReminderLogUpdateArgs<ExtArgs>>): Prisma__ReminderLogClient<$Result.GetResult<Prisma.$ReminderLogPayload<ExtArgs>, T, "update", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Delete zero or more ReminderLogs.
+     * @param {ReminderLogDeleteManyArgs} args - Arguments to filter ReminderLogs to delete.
+     * @example
+     * // Delete a few ReminderLogs
+     * const { count } = await prisma.reminderLog.deleteMany({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     * 
+     */
+    deleteMany<T extends ReminderLogDeleteManyArgs>(args?: SelectSubset<T, ReminderLogDeleteManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Update zero or more ReminderLogs.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {ReminderLogUpdateManyArgs} args - Arguments to update one or more rows.
+     * @example
+     * // Update many ReminderLogs
+     * const reminderLog = await prisma.reminderLog.updateMany({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: {
+     *     // ... provide data here
+     *   }
+     * })
+     * 
+     */
+    updateMany<T extends ReminderLogUpdateManyArgs>(args: SelectSubset<T, ReminderLogUpdateManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Update zero or more ReminderLogs and returns the data updated in the database.
+     * @param {ReminderLogUpdateManyAndReturnArgs} args - Arguments to update many ReminderLogs.
+     * @example
+     * // Update many ReminderLogs
+     * const reminderLog = await prisma.reminderLog.updateManyAndReturn({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * 
+     * // Update zero or more ReminderLogs and only return the `id`
+     * const reminderLogWithIdOnly = await prisma.reminderLog.updateManyAndReturn({
+     *   select: { id: true },
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * 
+     */
+    updateManyAndReturn<T extends ReminderLogUpdateManyAndReturnArgs>(args: SelectSubset<T, ReminderLogUpdateManyAndReturnArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$ReminderLogPayload<ExtArgs>, T, "updateManyAndReturn", GlobalOmitOptions>>
+
+    /**
+     * Create or update one ReminderLog.
+     * @param {ReminderLogUpsertArgs} args - Arguments to update or create a ReminderLog.
+     * @example
+     * // Update or create a ReminderLog
+     * const reminderLog = await prisma.reminderLog.upsert({
+     *   create: {
+     *     // ... data to create a ReminderLog
+     *   },
+     *   update: {
+     *     // ... in case it already exists, update
+     *   },
+     *   where: {
+     *     // ... the filter for the ReminderLog we want to update
+     *   }
+     * })
+     */
+    upsert<T extends ReminderLogUpsertArgs>(args: SelectSubset<T, ReminderLogUpsertArgs<ExtArgs>>): Prisma__ReminderLogClient<$Result.GetResult<Prisma.$ReminderLogPayload<ExtArgs>, T, "upsert", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+
+    /**
+     * Count the number of ReminderLogs.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {ReminderLogCountArgs} args - Arguments to filter ReminderLogs to count.
+     * @example
+     * // Count the number of ReminderLogs
+     * const count = await prisma.reminderLog.count({
+     *   where: {
+     *     // ... the filter for the ReminderLogs we want to count
+     *   }
+     * })
+    **/
+    count<T extends ReminderLogCountArgs>(
+      args?: Subset<T, ReminderLogCountArgs>,
+    ): Prisma.PrismaPromise<
+      T extends $Utils.Record<'select', any>
+        ? T['select'] extends true
+          ? number
+          : GetScalarType<T['select'], ReminderLogCountAggregateOutputType>
+        : number
+    >
+
+    /**
+     * Allows you to perform aggregations operations on a ReminderLog.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {ReminderLogAggregateArgs} args - Select which aggregations you would like to apply and on what fields.
+     * @example
+     * // Ordered by age ascending
+     * // Where email contains prisma.io
+     * // Limited to the 10 users
+     * const aggregations = await prisma.user.aggregate({
+     *   _avg: {
+     *     age: true,
+     *   },
+     *   where: {
+     *     email: {
+     *       contains: "prisma.io",
+     *     },
+     *   },
+     *   orderBy: {
+     *     age: "asc",
+     *   },
+     *   take: 10,
+     * })
+    **/
+    aggregate<T extends ReminderLogAggregateArgs>(args: Subset<T, ReminderLogAggregateArgs>): Prisma.PrismaPromise<GetReminderLogAggregateType<T>>
+
+    /**
+     * Group by ReminderLog.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {ReminderLogGroupByArgs} args - Group by arguments.
+     * @example
+     * // Group by city, order by createdAt, get count
+     * const result = await prisma.user.groupBy({
+     *   by: ['city', 'createdAt'],
+     *   orderBy: {
+     *     createdAt: true
+     *   },
+     *   _count: {
+     *     _all: true
+     *   },
+     * })
+     * 
+    **/
+    groupBy<
+      T extends ReminderLogGroupByArgs,
+      HasSelectOrTake extends Or<
+        Extends<'skip', Keys<T>>,
+        Extends<'take', Keys<T>>
+      >,
+      OrderByArg extends True extends HasSelectOrTake
+        ? { orderBy: ReminderLogGroupByArgs['orderBy'] }
+        : { orderBy?: ReminderLogGroupByArgs['orderBy'] },
+      OrderFields extends ExcludeUnderscoreKeys<Keys<MaybeTupleToUnion<T['orderBy']>>>,
+      ByFields extends MaybeTupleToUnion<T['by']>,
+      ByValid extends Has<ByFields, OrderFields>,
+      HavingFields extends GetHavingFields<T['having']>,
+      HavingValid extends Has<ByFields, HavingFields>,
+      ByEmpty extends T['by'] extends never[] ? True : False,
+      InputErrors extends ByEmpty extends True
+      ? `Error: "by" must not be empty.`
+      : HavingValid extends False
+      ? {
+          [P in HavingFields]: P extends ByFields
+            ? never
+            : P extends string
+            ? `Error: Field "${P}" used in "having" needs to be provided in "by".`
+            : [
+                Error,
+                'Field ',
+                P,
+                ` in "having" needs to be provided in "by"`,
+              ]
+        }[HavingFields]
+      : 'take' extends Keys<T>
+      ? 'orderBy' extends Keys<T>
+        ? ByValid extends True
+          ? {}
+          : {
+              [P in OrderFields]: P extends ByFields
+                ? never
+                : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+            }[OrderFields]
+        : 'Error: If you provide "take", you also need to provide "orderBy"'
+      : 'skip' extends Keys<T>
+      ? 'orderBy' extends Keys<T>
+        ? ByValid extends True
+          ? {}
+          : {
+              [P in OrderFields]: P extends ByFields
+                ? never
+                : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+            }[OrderFields]
+        : 'Error: If you provide "skip", you also need to provide "orderBy"'
+      : ByValid extends True
+      ? {}
+      : {
+          [P in OrderFields]: P extends ByFields
+            ? never
+            : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+        }[OrderFields]
+    >(args: SubsetIntersection<T, ReminderLogGroupByArgs, OrderByArg> & InputErrors): {} extends InputErrors ? GetReminderLogGroupByPayload<T> : Prisma.PrismaPromise<InputErrors>
+  /**
+   * Fields of the ReminderLog model
+   */
+  readonly fields: ReminderLogFieldRefs;
+  }
+
+  /**
+   * The delegate class that acts as a "Promise-like" for ReminderLog.
+   * Why is this prefixed with `Prisma__`?
+   * Because we want to prevent naming conflicts as mentioned in
+   * https://github.com/prisma/prisma-client-js/issues/707
+   */
+  export interface Prisma__ReminderLogClient<T, Null = never, ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
+    readonly [Symbol.toStringTag]: "PrismaPromise"
+    /**
+     * Attaches callbacks for the resolution and/or rejection of the Promise.
+     * @param onfulfilled The callback to execute when the Promise is resolved.
+     * @param onrejected The callback to execute when the Promise is rejected.
+     * @returns A Promise for the completion of which ever callback is executed.
+     */
+    then<TResult1 = T, TResult2 = never>(onfulfilled?: ((value: T) => TResult1 | PromiseLike<TResult1>) | undefined | null, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | undefined | null): $Utils.JsPromise<TResult1 | TResult2>
+    /**
+     * Attaches a callback for only the rejection of the Promise.
+     * @param onrejected The callback to execute when the Promise is rejected.
+     * @returns A Promise for the completion of the callback.
+     */
+    catch<TResult = never>(onrejected?: ((reason: any) => TResult | PromiseLike<TResult>) | undefined | null): $Utils.JsPromise<T | TResult>
+    /**
+     * Attaches a callback that is invoked when the Promise is settled (fulfilled or rejected). The
+     * resolved value cannot be modified from the callback.
+     * @param onfinally The callback to execute when the Promise is settled (fulfilled or rejected).
+     * @returns A Promise for the completion of the callback.
+     */
+    finally(onfinally?: (() => void) | undefined | null): $Utils.JsPromise<T>
+  }
+
+
+
+
+  /**
+   * Fields of the ReminderLog model
+   */
+  interface ReminderLogFieldRefs {
+    readonly id: FieldRef<"ReminderLog", 'String'>
+    readonly bookingId: FieldRef<"ReminderLog", 'String'>
+    readonly userId: FieldRef<"ReminderLog", 'String'>
+    readonly courtId: FieldRef<"ReminderLog", 'String'>
+    readonly bookingDate: FieldRef<"ReminderLog", 'String'>
+    readonly startTime: FieldRef<"ReminderLog", 'String'>
+    readonly endTime: FieldRef<"ReminderLog", 'String'>
+    readonly leadHours: FieldRef<"ReminderLog", 'Int'>
+    readonly status: FieldRef<"ReminderLog", 'String'>
+    readonly dedupKey: FieldRef<"ReminderLog", 'String'>
+    readonly remindedAt: FieldRef<"ReminderLog", 'DateTime'>
+    readonly createdAt: FieldRef<"ReminderLog", 'DateTime'>
+  }
+    
+
+  // Custom InputTypes
+  /**
+   * ReminderLog findUnique
+   */
+  export type ReminderLogFindUniqueArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the ReminderLog
+     */
+    select?: ReminderLogSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the ReminderLog
+     */
+    omit?: ReminderLogOmit<ExtArgs> | null
+    /**
+     * Filter, which ReminderLog to fetch.
+     */
+    where: ReminderLogWhereUniqueInput
+  }
+
+  /**
+   * ReminderLog findUniqueOrThrow
+   */
+  export type ReminderLogFindUniqueOrThrowArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the ReminderLog
+     */
+    select?: ReminderLogSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the ReminderLog
+     */
+    omit?: ReminderLogOmit<ExtArgs> | null
+    /**
+     * Filter, which ReminderLog to fetch.
+     */
+    where: ReminderLogWhereUniqueInput
+  }
+
+  /**
+   * ReminderLog findFirst
+   */
+  export type ReminderLogFindFirstArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the ReminderLog
+     */
+    select?: ReminderLogSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the ReminderLog
+     */
+    omit?: ReminderLogOmit<ExtArgs> | null
+    /**
+     * Filter, which ReminderLog to fetch.
+     */
+    where?: ReminderLogWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of ReminderLogs to fetch.
+     */
+    orderBy?: ReminderLogOrderByWithRelationInput | ReminderLogOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for searching for ReminderLogs.
+     */
+    cursor?: ReminderLogWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` ReminderLogs from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` ReminderLogs.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
+     * 
+     * Filter by unique combinations of ReminderLogs.
+     */
+    distinct?: ReminderLogScalarFieldEnum | ReminderLogScalarFieldEnum[]
+  }
+
+  /**
+   * ReminderLog findFirstOrThrow
+   */
+  export type ReminderLogFindFirstOrThrowArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the ReminderLog
+     */
+    select?: ReminderLogSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the ReminderLog
+     */
+    omit?: ReminderLogOmit<ExtArgs> | null
+    /**
+     * Filter, which ReminderLog to fetch.
+     */
+    where?: ReminderLogWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of ReminderLogs to fetch.
+     */
+    orderBy?: ReminderLogOrderByWithRelationInput | ReminderLogOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for searching for ReminderLogs.
+     */
+    cursor?: ReminderLogWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` ReminderLogs from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` ReminderLogs.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
+     * 
+     * Filter by unique combinations of ReminderLogs.
+     */
+    distinct?: ReminderLogScalarFieldEnum | ReminderLogScalarFieldEnum[]
+  }
+
+  /**
+   * ReminderLog findMany
+   */
+  export type ReminderLogFindManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the ReminderLog
+     */
+    select?: ReminderLogSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the ReminderLog
+     */
+    omit?: ReminderLogOmit<ExtArgs> | null
+    /**
+     * Filter, which ReminderLogs to fetch.
+     */
+    where?: ReminderLogWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of ReminderLogs to fetch.
+     */
+    orderBy?: ReminderLogOrderByWithRelationInput | ReminderLogOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for listing ReminderLogs.
+     */
+    cursor?: ReminderLogWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` ReminderLogs from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` ReminderLogs.
+     */
+    skip?: number
+    distinct?: ReminderLogScalarFieldEnum | ReminderLogScalarFieldEnum[]
+  }
+
+  /**
+   * ReminderLog create
+   */
+  export type ReminderLogCreateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the ReminderLog
+     */
+    select?: ReminderLogSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the ReminderLog
+     */
+    omit?: ReminderLogOmit<ExtArgs> | null
+    /**
+     * The data needed to create a ReminderLog.
+     */
+    data: XOR<ReminderLogCreateInput, ReminderLogUncheckedCreateInput>
+  }
+
+  /**
+   * ReminderLog createMany
+   */
+  export type ReminderLogCreateManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * The data used to create many ReminderLogs.
+     */
+    data: ReminderLogCreateManyInput | ReminderLogCreateManyInput[]
+    skipDuplicates?: boolean
+  }
+
+  /**
+   * ReminderLog createManyAndReturn
+   */
+  export type ReminderLogCreateManyAndReturnArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the ReminderLog
+     */
+    select?: ReminderLogSelectCreateManyAndReturn<ExtArgs> | null
+    /**
+     * Omit specific fields from the ReminderLog
+     */
+    omit?: ReminderLogOmit<ExtArgs> | null
+    /**
+     * The data used to create many ReminderLogs.
+     */
+    data: ReminderLogCreateManyInput | ReminderLogCreateManyInput[]
+    skipDuplicates?: boolean
+  }
+
+  /**
+   * ReminderLog update
+   */
+  export type ReminderLogUpdateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the ReminderLog
+     */
+    select?: ReminderLogSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the ReminderLog
+     */
+    omit?: ReminderLogOmit<ExtArgs> | null
+    /**
+     * The data needed to update a ReminderLog.
+     */
+    data: XOR<ReminderLogUpdateInput, ReminderLogUncheckedUpdateInput>
+    /**
+     * Choose, which ReminderLog to update.
+     */
+    where: ReminderLogWhereUniqueInput
+  }
+
+  /**
+   * ReminderLog updateMany
+   */
+  export type ReminderLogUpdateManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * The data used to update ReminderLogs.
+     */
+    data: XOR<ReminderLogUpdateManyMutationInput, ReminderLogUncheckedUpdateManyInput>
+    /**
+     * Filter which ReminderLogs to update
+     */
+    where?: ReminderLogWhereInput
+    /**
+     * Limit how many ReminderLogs to update.
+     */
+    limit?: number
+  }
+
+  /**
+   * ReminderLog updateManyAndReturn
+   */
+  export type ReminderLogUpdateManyAndReturnArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the ReminderLog
+     */
+    select?: ReminderLogSelectUpdateManyAndReturn<ExtArgs> | null
+    /**
+     * Omit specific fields from the ReminderLog
+     */
+    omit?: ReminderLogOmit<ExtArgs> | null
+    /**
+     * The data used to update ReminderLogs.
+     */
+    data: XOR<ReminderLogUpdateManyMutationInput, ReminderLogUncheckedUpdateManyInput>
+    /**
+     * Filter which ReminderLogs to update
+     */
+    where?: ReminderLogWhereInput
+    /**
+     * Limit how many ReminderLogs to update.
+     */
+    limit?: number
+  }
+
+  /**
+   * ReminderLog upsert
+   */
+  export type ReminderLogUpsertArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the ReminderLog
+     */
+    select?: ReminderLogSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the ReminderLog
+     */
+    omit?: ReminderLogOmit<ExtArgs> | null
+    /**
+     * The filter to search for the ReminderLog to update in case it exists.
+     */
+    where: ReminderLogWhereUniqueInput
+    /**
+     * In case the ReminderLog found by the `where` argument doesn't exist, create a new ReminderLog with this data.
+     */
+    create: XOR<ReminderLogCreateInput, ReminderLogUncheckedCreateInput>
+    /**
+     * In case the ReminderLog was found with the provided `where` argument, update it with this data.
+     */
+    update: XOR<ReminderLogUpdateInput, ReminderLogUncheckedUpdateInput>
+  }
+
+  /**
+   * ReminderLog delete
+   */
+  export type ReminderLogDeleteArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the ReminderLog
+     */
+    select?: ReminderLogSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the ReminderLog
+     */
+    omit?: ReminderLogOmit<ExtArgs> | null
+    /**
+     * Filter which ReminderLog to delete.
+     */
+    where: ReminderLogWhereUniqueInput
+  }
+
+  /**
+   * ReminderLog deleteMany
+   */
+  export type ReminderLogDeleteManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Filter which ReminderLogs to delete
+     */
+    where?: ReminderLogWhereInput
+    /**
+     * Limit how many ReminderLogs to delete.
+     */
+    limit?: number
+  }
+
+  /**
+   * ReminderLog without action
+   */
+  export type ReminderLogDefaultArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the ReminderLog
+     */
+    select?: ReminderLogSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the ReminderLog
+     */
+    omit?: ReminderLogOmit<ExtArgs> | null
+  }
+
+
+  /**
    * Enums
    */
 
@@ -30617,6 +31828,24 @@ export namespace Prisma {
   };
 
   export type DeliveryAttemptScalarFieldEnum = (typeof DeliveryAttemptScalarFieldEnum)[keyof typeof DeliveryAttemptScalarFieldEnum]
+
+
+  export const ReminderLogScalarFieldEnum: {
+    id: 'id',
+    bookingId: 'bookingId',
+    userId: 'userId',
+    courtId: 'courtId',
+    bookingDate: 'bookingDate',
+    startTime: 'startTime',
+    endTime: 'endTime',
+    leadHours: 'leadHours',
+    status: 'status',
+    dedupKey: 'dedupKey',
+    remindedAt: 'remindedAt',
+    createdAt: 'createdAt'
+  };
+
+  export type ReminderLogScalarFieldEnum = (typeof ReminderLogScalarFieldEnum)[keyof typeof ReminderLogScalarFieldEnum]
 
 
   export const SortOrder: {
@@ -32614,6 +33843,95 @@ export namespace Prisma {
     status?: StringWithAggregatesFilter<"DeliveryAttempt"> | string
     nextRetryAt?: DateTimeNullableWithAggregatesFilter<"DeliveryAttempt"> | Date | string | null
     createdAt?: DateTimeWithAggregatesFilter<"DeliveryAttempt"> | Date | string
+  }
+
+  export type ReminderLogWhereInput = {
+    AND?: ReminderLogWhereInput | ReminderLogWhereInput[]
+    OR?: ReminderLogWhereInput[]
+    NOT?: ReminderLogWhereInput | ReminderLogWhereInput[]
+    id?: StringFilter<"ReminderLog"> | string
+    bookingId?: StringFilter<"ReminderLog"> | string
+    userId?: StringFilter<"ReminderLog"> | string
+    courtId?: StringFilter<"ReminderLog"> | string
+    bookingDate?: StringFilter<"ReminderLog"> | string
+    startTime?: StringFilter<"ReminderLog"> | string
+    endTime?: StringFilter<"ReminderLog"> | string
+    leadHours?: IntFilter<"ReminderLog"> | number
+    status?: StringFilter<"ReminderLog"> | string
+    dedupKey?: StringFilter<"ReminderLog"> | string
+    remindedAt?: DateTimeFilter<"ReminderLog"> | Date | string
+    createdAt?: DateTimeFilter<"ReminderLog"> | Date | string
+  }
+
+  export type ReminderLogOrderByWithRelationInput = {
+    id?: SortOrder
+    bookingId?: SortOrder
+    userId?: SortOrder
+    courtId?: SortOrder
+    bookingDate?: SortOrder
+    startTime?: SortOrder
+    endTime?: SortOrder
+    leadHours?: SortOrder
+    status?: SortOrder
+    dedupKey?: SortOrder
+    remindedAt?: SortOrder
+    createdAt?: SortOrder
+  }
+
+  export type ReminderLogWhereUniqueInput = Prisma.AtLeast<{
+    id?: string
+    dedupKey?: string
+    AND?: ReminderLogWhereInput | ReminderLogWhereInput[]
+    OR?: ReminderLogWhereInput[]
+    NOT?: ReminderLogWhereInput | ReminderLogWhereInput[]
+    bookingId?: StringFilter<"ReminderLog"> | string
+    userId?: StringFilter<"ReminderLog"> | string
+    courtId?: StringFilter<"ReminderLog"> | string
+    bookingDate?: StringFilter<"ReminderLog"> | string
+    startTime?: StringFilter<"ReminderLog"> | string
+    endTime?: StringFilter<"ReminderLog"> | string
+    leadHours?: IntFilter<"ReminderLog"> | number
+    status?: StringFilter<"ReminderLog"> | string
+    remindedAt?: DateTimeFilter<"ReminderLog"> | Date | string
+    createdAt?: DateTimeFilter<"ReminderLog"> | Date | string
+  }, "id" | "dedupKey">
+
+  export type ReminderLogOrderByWithAggregationInput = {
+    id?: SortOrder
+    bookingId?: SortOrder
+    userId?: SortOrder
+    courtId?: SortOrder
+    bookingDate?: SortOrder
+    startTime?: SortOrder
+    endTime?: SortOrder
+    leadHours?: SortOrder
+    status?: SortOrder
+    dedupKey?: SortOrder
+    remindedAt?: SortOrder
+    createdAt?: SortOrder
+    _count?: ReminderLogCountOrderByAggregateInput
+    _avg?: ReminderLogAvgOrderByAggregateInput
+    _max?: ReminderLogMaxOrderByAggregateInput
+    _min?: ReminderLogMinOrderByAggregateInput
+    _sum?: ReminderLogSumOrderByAggregateInput
+  }
+
+  export type ReminderLogScalarWhereWithAggregatesInput = {
+    AND?: ReminderLogScalarWhereWithAggregatesInput | ReminderLogScalarWhereWithAggregatesInput[]
+    OR?: ReminderLogScalarWhereWithAggregatesInput[]
+    NOT?: ReminderLogScalarWhereWithAggregatesInput | ReminderLogScalarWhereWithAggregatesInput[]
+    id?: StringWithAggregatesFilter<"ReminderLog"> | string
+    bookingId?: StringWithAggregatesFilter<"ReminderLog"> | string
+    userId?: StringWithAggregatesFilter<"ReminderLog"> | string
+    courtId?: StringWithAggregatesFilter<"ReminderLog"> | string
+    bookingDate?: StringWithAggregatesFilter<"ReminderLog"> | string
+    startTime?: StringWithAggregatesFilter<"ReminderLog"> | string
+    endTime?: StringWithAggregatesFilter<"ReminderLog"> | string
+    leadHours?: IntWithAggregatesFilter<"ReminderLog"> | number
+    status?: StringWithAggregatesFilter<"ReminderLog"> | string
+    dedupKey?: StringWithAggregatesFilter<"ReminderLog"> | string
+    remindedAt?: DateTimeWithAggregatesFilter<"ReminderLog"> | Date | string
+    createdAt?: DateTimeWithAggregatesFilter<"ReminderLog"> | Date | string
   }
 
   export type RoleCreateInput = {
@@ -34730,6 +36048,111 @@ export namespace Prisma {
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
 
+  export type ReminderLogCreateInput = {
+    id?: string
+    bookingId: string
+    userId: string
+    courtId: string
+    bookingDate: string
+    startTime: string
+    endTime: string
+    leadHours: number
+    status?: string
+    dedupKey: string
+    remindedAt?: Date | string
+    createdAt?: Date | string
+  }
+
+  export type ReminderLogUncheckedCreateInput = {
+    id?: string
+    bookingId: string
+    userId: string
+    courtId: string
+    bookingDate: string
+    startTime: string
+    endTime: string
+    leadHours: number
+    status?: string
+    dedupKey: string
+    remindedAt?: Date | string
+    createdAt?: Date | string
+  }
+
+  export type ReminderLogUpdateInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    bookingId?: StringFieldUpdateOperationsInput | string
+    userId?: StringFieldUpdateOperationsInput | string
+    courtId?: StringFieldUpdateOperationsInput | string
+    bookingDate?: StringFieldUpdateOperationsInput | string
+    startTime?: StringFieldUpdateOperationsInput | string
+    endTime?: StringFieldUpdateOperationsInput | string
+    leadHours?: IntFieldUpdateOperationsInput | number
+    status?: StringFieldUpdateOperationsInput | string
+    dedupKey?: StringFieldUpdateOperationsInput | string
+    remindedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+  }
+
+  export type ReminderLogUncheckedUpdateInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    bookingId?: StringFieldUpdateOperationsInput | string
+    userId?: StringFieldUpdateOperationsInput | string
+    courtId?: StringFieldUpdateOperationsInput | string
+    bookingDate?: StringFieldUpdateOperationsInput | string
+    startTime?: StringFieldUpdateOperationsInput | string
+    endTime?: StringFieldUpdateOperationsInput | string
+    leadHours?: IntFieldUpdateOperationsInput | number
+    status?: StringFieldUpdateOperationsInput | string
+    dedupKey?: StringFieldUpdateOperationsInput | string
+    remindedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+  }
+
+  export type ReminderLogCreateManyInput = {
+    id?: string
+    bookingId: string
+    userId: string
+    courtId: string
+    bookingDate: string
+    startTime: string
+    endTime: string
+    leadHours: number
+    status?: string
+    dedupKey: string
+    remindedAt?: Date | string
+    createdAt?: Date | string
+  }
+
+  export type ReminderLogUpdateManyMutationInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    bookingId?: StringFieldUpdateOperationsInput | string
+    userId?: StringFieldUpdateOperationsInput | string
+    courtId?: StringFieldUpdateOperationsInput | string
+    bookingDate?: StringFieldUpdateOperationsInput | string
+    startTime?: StringFieldUpdateOperationsInput | string
+    endTime?: StringFieldUpdateOperationsInput | string
+    leadHours?: IntFieldUpdateOperationsInput | number
+    status?: StringFieldUpdateOperationsInput | string
+    dedupKey?: StringFieldUpdateOperationsInput | string
+    remindedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+  }
+
+  export type ReminderLogUncheckedUpdateManyInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    bookingId?: StringFieldUpdateOperationsInput | string
+    userId?: StringFieldUpdateOperationsInput | string
+    courtId?: StringFieldUpdateOperationsInput | string
+    bookingDate?: StringFieldUpdateOperationsInput | string
+    startTime?: StringFieldUpdateOperationsInput | string
+    endTime?: StringFieldUpdateOperationsInput | string
+    leadHours?: IntFieldUpdateOperationsInput | number
+    status?: StringFieldUpdateOperationsInput | string
+    dedupKey?: StringFieldUpdateOperationsInput | string
+    remindedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+  }
+
   export type StringFilter<$PrismaModel = never> = {
     equals?: string | StringFieldRefInput<$PrismaModel>
     in?: string[] | ListStringFieldRefInput<$PrismaModel>
@@ -36147,6 +37570,59 @@ export namespace Prisma {
 
   export type DeliveryAttemptSumOrderByAggregateInput = {
     attempt?: SortOrder
+  }
+
+  export type ReminderLogCountOrderByAggregateInput = {
+    id?: SortOrder
+    bookingId?: SortOrder
+    userId?: SortOrder
+    courtId?: SortOrder
+    bookingDate?: SortOrder
+    startTime?: SortOrder
+    endTime?: SortOrder
+    leadHours?: SortOrder
+    status?: SortOrder
+    dedupKey?: SortOrder
+    remindedAt?: SortOrder
+    createdAt?: SortOrder
+  }
+
+  export type ReminderLogAvgOrderByAggregateInput = {
+    leadHours?: SortOrder
+  }
+
+  export type ReminderLogMaxOrderByAggregateInput = {
+    id?: SortOrder
+    bookingId?: SortOrder
+    userId?: SortOrder
+    courtId?: SortOrder
+    bookingDate?: SortOrder
+    startTime?: SortOrder
+    endTime?: SortOrder
+    leadHours?: SortOrder
+    status?: SortOrder
+    dedupKey?: SortOrder
+    remindedAt?: SortOrder
+    createdAt?: SortOrder
+  }
+
+  export type ReminderLogMinOrderByAggregateInput = {
+    id?: SortOrder
+    bookingId?: SortOrder
+    userId?: SortOrder
+    courtId?: SortOrder
+    bookingDate?: SortOrder
+    startTime?: SortOrder
+    endTime?: SortOrder
+    leadHours?: SortOrder
+    status?: SortOrder
+    dedupKey?: SortOrder
+    remindedAt?: SortOrder
+    createdAt?: SortOrder
+  }
+
+  export type ReminderLogSumOrderByAggregateInput = {
+    leadHours?: SortOrder
   }
 
   export type UserRoleCreateNestedManyWithoutRoleInput = {

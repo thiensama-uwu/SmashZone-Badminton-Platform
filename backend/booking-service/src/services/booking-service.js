@@ -572,6 +572,66 @@ class BookingService {
     }));
   }
 
+  async internalGetBooking(bookingId) {
+    const booking = await this.repository.findBooking(bookingId);
+    if (!booking) {
+      throw new AppError(404, "BOOKING_NOT_FOUND", "Booking not found");
+    }
+    return booking;
+  }
+
+  async internalListBookingsBatch(ids) {
+    const uniqueIds = [...new Set((ids || []).filter(Boolean))];
+    return this.repository.findBookingsByIds(uniqueIds);
+  }
+
+  async internalListUpcomingBookings({ withinHours = 2, now = new Date() } = {}) {
+    const leadHours = Math.max(0.25, Number(withinHours) || 2);
+    const nowMs = new Date(now).getTime();
+    const horizonMs = nowMs + leadHours * 60 * 60 * 1000;
+    const tzOffset = "+07:00";
+
+    const fmtVnDate = (ms) => {
+      const parts = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Ho_Chi_Minh",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).formatToParts(new Date(ms));
+      const map = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+      return `${map.year}-${map.month}-${map.day}`;
+    };
+
+    const dates = [...new Set([fmtVnDate(nowMs), fmtVnDate(horizonMs)])];
+    const candidates = await this.repository.findConfirmedBookingsInDates(dates);
+
+    return candidates.filter((booking) => {
+      if (!booking.userId) return false;
+      const startMs = new Date(`${booking.date}T${booking.startTime}:00${tzOffset}`).getTime();
+      return Number.isFinite(startMs) && startMs > nowMs && startMs <= horizonMs;
+    });
+  }
+
+  async internalGetTopCourts({ days = 30, limit = 3 } = {}) {
+    const since = new Date();
+    since.setDate(since.getDate() - (Number(days) || 30));
+    return this.repository.getTopCourtBookingCounts({ since, limit: Number(limit) || 3 });
+  }
+
+  async internalAnonymizeUser(userId) {
+    if (!userId) throw new AppError(400, "VALIDATION_ERROR", "userId is required");
+    const result = await this.repository.anonymizeUserBookings(userId);
+    return { updated: result.count || 0 };
+  }
+
+  async internalGetReportSummary(query) {
+    return this.repository.getReportSummary(query);
+  }
+
+  async internalListRevenueBookings(query) {
+    return this.repository.listRevenueBookings(query);
+  }
+
   async sweepExpiredHolds() {
     const expired = await this.repository.findExpiredHolds(new Date());
     for (const booking of expired) {

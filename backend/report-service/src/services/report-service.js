@@ -1,20 +1,7 @@
-const { prisma } = require("../../../shared/data/prisma");
+const defaultConfig = require("../config");
+const { requestJson } = require("../../../shared/lib/http-client");
 
 const VN_TIMEZONE = "Asia/Ho_Chi_Minh";
-const MONEY_IN_STATUSES = ["COMPLETED", "REFUNDED"];
-const MONEY_OUT_STATUSES = ["PENDING", "SUCCEEDED", "FAILED"];
-
-function dateRangeFilter({ from, to } = {}) {
-  if (!from && !to) return {};
-  const filter = {};
-  if (from) filter.gte = new Date(`${from}T00:00:00.000Z`);
-  if (to) {
-    const end = new Date(`${to}T00:00:00.000Z`);
-    end.setUTCDate(end.getUTCDate() + 1);
-    filter.lt = end;
-  }
-  return filter;
-}
 
 function formatDateTime(value) {
   if (!value) return "";
@@ -34,43 +21,6 @@ function formatCustomer(booking, profileMap) {
     return booking.paymentScenario?.manualCustomerName || "Vãng lai";
   }
   return profileMap.get(booking.userId) || "";
-}
-
-async function listRefundExportRows({ from, to } = {}) {
-  const where = [];
-  const params = [];
-
-  if (from) {
-    params.push(new Date(`${from}T00:00:00.000Z`));
-    where.push(`created_at >= $${params.length}`);
-  }
-  if (to) {
-    const end = new Date(`${to}T00:00:00.000Z`);
-    end.setUTCDate(end.getUTCDate() + 1);
-    params.push(end);
-    where.push(`created_at < $${params.length}`);
-  }
-
-  const whereSql = where.length ? `where ${where.join(" and ")}` : "";
-  const rows = await prisma.$queryRawUnsafe(`
-    select
-      id,
-      payment_id as "paymentId",
-      booking_id as "bookingId",
-      amount,
-      reason,
-      status,
-      refund_bank_name as "refundBankName",
-      refund_account_number as "refundAccountNumber",
-      refund_account_name as "refundAccountName",
-      completed_at as "completedAt",
-      created_at as "createdAt"
-    from payment.refunds
-    ${whereSql}
-    order by created_at asc
-  `, ...params);
-
-  return rows.filter((refund) => MONEY_OUT_STATUSES.includes(refund.status));
 }
 
 function toVietnamDateParts(date) {
@@ -96,56 +46,47 @@ function toVietnamDateParts(date) {
   };
 }
 
+function buildRangeQuery({ from, to } = {}) {
+  const params = new URLSearchParams();
+  if (from) params.set("from", String(from));
+  if (to) params.set("to", String(to));
+  const qs = params.toString();
+  return qs ? `?${qs}` : "";
+}
+
 class ReportService {
+  constructor({ config } = {}) {
+    this.config = config || defaultConfig;
+  }
+
+  _internalHeaders() {
+    return { "x-internal-token": this.config.internalServiceToken };
+  }
+
   async getSummary({ from, to } = {}) {
-    const bookingWhere = { 
-      status: { in: ["CONFIRMED", "CHECKED_IN"] }
-    };
-    const revenueWhere = { 
-      status: { in: ["CONFIRMED", "CHECKED_IN"] }
-    };
+    const qs = buildRangeQuery({ from, to });
+    const headers = this._internalHeaders();
 
-    if (from || to) {
-      const dateFilter = {};
-      if (from) dateFilter.gte = new Date(from);
-      if (to) dateFilter.lte = new Date(to);
-      bookingWhere.createdAt = dateFilter;
-      revenueWhere.createdAt = dateFilter;
-    }
-
-    const [totalBookings, activeCourts, totalUsers] = await Promise.all([
-      prisma.booking.count({ where: bookingWhere }),
-      prisma.court.count({ where: { status: "ACTIVE" } }),
-      prisma.authUser.count(),
+    const [bookingStats, courtStats, authStats] = await Promise.all([
+      requestJson("GET", `${this.config.bookingServiceUrl}/internal/bookings/stats/summary${qs}`, { headers }),
+      requestJson("GET", `${this.config.courtServiceUrl}/internal/courts/stats/active-count`, { headers }),
+      requestJson("GET", `${this.config.authServiceUrl}/internal/users/count`, { headers }),
     ]);
 
-    const confirmed = await prisma.booking.count({ where: { ...bookingWhere, status: { in: ["CONFIRMED", "CHECKED_IN"] } } });
-
-    const revenue = await prisma.booking.aggregate({
-      where: revenueWhere,
-      _sum: { totalAmount: true },
-    });
-
     return {
-      totalBookings,
-      confirmedBookings: confirmed,
-      activeCourts,
-      totalUsers,
-      totalRevenue: revenue._sum.totalAmount || 0,
+      totalBookings: bookingStats.totalBookings || 0,
+      confirmedBookings: bookingStats.confirmedBookings || 0,
+      activeCourts: courtStats.activeCourts || 0,
+      totalUsers: authStats.total || 0,
+      totalRevenue: bookingStats.totalRevenue || 0,
     };
   }
 
   async getRevenue({ from, to, groupBy = "day" }) {
-    const where = {
-      status: { in: ["CONFIRMED", "CHECKED_IN"] },
-      ...(from || to ? { createdAt: { ...(from ? { gte: new Date(from) } : {}), ...(to ? { lte: new Date(to) } : {}) } } : {}),
-    };
-
-    const bookings = await prisma.booking.findMany({
-      where,
-      select: { date: true, totalAmount: true, courtId: true, createdAt: true },
-      orderBy: { createdAt: "asc" },
-    });
+    const qs = buildRangeQuery({ from, to });
+    const headers = this._internalHeaders();
+    const res = await requestJson("GET", `${this.config.bookingServiceUrl}/internal/bookings/revenue${qs}`, { headers });
+    const bookings = res.items || [];
 
     const grouped = {};
     for (const b of bookings) {
@@ -162,8 +103,8 @@ class ReportService {
         key = `${vnDate.year}-${vnDate.month}`;
       } else if (groupBy === "week") {
         const vnLocalMidnight = new Date(`${vnDate.year}-${vnDate.month}-${vnDate.day}T00:00:00+07:00`);
-        const dayOfWeek = vnLocalMidnight.getUTCDay(); // 0: Sunday ... 6: Saturday
-        const dayOffset = (dayOfWeek + 6) % 7; // Monday-based week
+        const dayOfWeek = vnLocalMidnight.getUTCDay();
+        const dayOffset = (dayOfWeek + 6) % 7;
         const weekStart = new Date(vnLocalMidnight);
         weekStart.setUTCDate(vnLocalMidnight.getUTCDate() - dayOffset);
         const weekStartVn = toVietnamDateParts(weekStart);
@@ -184,34 +125,54 @@ class ReportService {
   }
 
   async getExportData({ from, to } = {}) {
-    const range = dateRangeFilter({ from, to });
-    const paymentWhere = {
-      status: { in: MONEY_IN_STATUSES },
-      ...(from || to ? { updatedAt: range } : {}),
-    };
-    const payments = await prisma.payment.findMany({ where: paymentWhere, orderBy: { updatedAt: "asc" } });
-    const refunds = await listRefundExportRows({ from, to });
+    const qs = buildRangeQuery({ from, to });
+    const headers = this._internalHeaders();
+
+    const paymentExport = await requestJson(
+      "GET",
+      `${this.config.paymentServiceUrl}/internal/payments/export-data${qs}`,
+      { headers }
+    );
+    const payments = paymentExport.payments || [];
+    const refunds = paymentExport.refunds || [];
 
     const bookingIds = [...new Set([
       ...payments.map((payment) => payment.bookingId),
       ...refunds.map((refund) => refund.bookingId),
     ].filter(Boolean))];
 
-    const bookings = bookingIds.length
-      ? await prisma.booking.findMany({ where: { id: { in: bookingIds } } })
-      : [];
+    const bookingsRes = bookingIds.length
+      ? await requestJson(
+          "GET",
+          `${this.config.bookingServiceUrl}/internal/bookings/batch?ids=${encodeURIComponent(bookingIds.join(","))}`,
+          { headers }
+        )
+      : { items: [] };
+    const bookings = bookingsRes.items || [];
     const bookingMap = new Map(bookings.map((booking) => [booking.id, booking]));
 
     const courtIds = [...new Set(bookings.map((booking) => booking.courtId).filter(Boolean))];
     const userIds = [...new Set(bookings.map((booking) => booking.userId).filter(Boolean))];
 
-    const [courts, profiles] = await Promise.all([
-      courtIds.length ? prisma.court.findMany({ where: { id: { in: courtIds } }, select: { id: true, name: true } }) : [],
-      userIds.length ? prisma.userProfile.findMany({ where: { userId: { in: userIds } }, select: { userId: true, fullName: true } }) : [],
+    const [courtsRes, profilesRes] = await Promise.all([
+      courtIds.length
+        ? requestJson(
+            "GET",
+            `${this.config.courtServiceUrl}/internal/courts/batch?ids=${encodeURIComponent(courtIds.join(","))}`,
+            { headers }
+          )
+        : { items: [] },
+      userIds.length
+        ? requestJson(
+            "GET",
+            `${this.config.userServiceUrl}/internal/profiles/batch?ids=${encodeURIComponent(userIds.join(","))}`,
+            { headers }
+          )
+        : { items: [] },
     ]);
 
-    const courtMap = new Map(courts.map((court) => [court.id, court.name]));
-    const profileMap = new Map(profiles.map((profile) => [profile.userId, profile.fullName]));
+    const courtMap = new Map((courtsRes.items || []).map((court) => [court.id, court.name]));
+    const profileMap = new Map((profilesRes.items || []).map((profile) => [profile.userId, profile.fullName]));
 
     const incomeRows = payments.map((payment) => {
       const booking = bookingMap.get(payment.bookingId);

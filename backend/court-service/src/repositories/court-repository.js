@@ -67,63 +67,34 @@ class CourtRepository {
     return { items: items.map(mapCourtOutput), total };
   }
 
-  async getFeaturedCourts(limit = 3) {
-    // Get top courts by booking count in last 30 days
-    const thirtyDaysAgo = new Date();
-    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-
-    const topCourts = await prisma.booking.groupBy({
-      by: ['courtId'],
+  async listCourtsByIds(ids, { activeOnly = false } = {}) {
+    if (!ids.length) return [];
+    const items = await prisma.court.findMany({
       where: {
-        createdAt: { gte: thirtyDaysAgo },
-        status: { notIn: ['CANCELLED', 'EXPIRED'] },
+        id: { in: ids },
+        ...(activeOnly ? { status: "ACTIVE", deletedAt: null } : {}),
       },
-      _count: { courtId: true },
-      orderBy: { _count: { courtId: 'desc' } },
-      take: limit,
-    });
-
-    if (topCourts.length === 0) {
-      // Fallback: return first N active courts
-      const courts = await prisma.court.findMany({
-        where: { status: 'ACTIVE', deletedAt: null },
-        include: { priceSchedules: true, policy: true },
-        take: limit,
-        orderBy: { createdAt: 'asc' },
-      });
-      return courts.map((c) => ({
-        ...mapCourtOutput(c),
-        bookingCount: 0,
-      }));
-    }
-
-    const courtIds = topCourts.map((t) => t.courtId);
-    const courts = await prisma.court.findMany({
-      where: { id: { in: courtIds }, status: 'ACTIVE', deletedAt: null },
       include: { priceSchedules: true, policy: true },
     });
+    return items.map(mapCourtOutput);
+  }
 
-    // Sort by booking count descending
-    const countMap = {};
-    for (const t of topCourts) countMap[t.courtId] = t._count.courtId;
-    const sorted = courts
-      .map((c) => ({ ...mapCourtOutput(c), bookingCount: countMap[c.id] || 0 }))
-      .sort((a, b) => b.bookingCount - a.bookingCount)
-      .slice(0, limit);
+  async listActiveCourts({ limit = 3, excludeIds = [] } = {}) {
+    const items = await prisma.court.findMany({
+      where: {
+        status: "ACTIVE",
+        deletedAt: null,
+        ...(excludeIds.length ? { id: { notIn: excludeIds } } : {}),
+      },
+      include: { priceSchedules: true, policy: true },
+      take: limit,
+      orderBy: { createdAt: "asc" },
+    });
+    return items.map(mapCourtOutput);
+  }
 
-    // If fewer than limit, fill with other active courts
-    if (sorted.length < limit) {
-      const existingIds = sorted.map((c) => c.id);
-      const extra = await prisma.court.findMany({
-        where: { status: 'ACTIVE', deletedAt: null, id: { notIn: existingIds } },
-        include: { priceSchedules: true, policy: true },
-        take: limit - sorted.length,
-        orderBy: { createdAt: 'asc' },
-      });
-      sorted.push(...extra.map((c) => ({ ...mapCourtOutput(c), bookingCount: 0 })));
-    }
-
-    return sorted;
+  async countActiveCourts() {
+    return prisma.court.count({ where: { status: "ACTIVE", deletedAt: null } });
   }
 
   async createCourt(input) {

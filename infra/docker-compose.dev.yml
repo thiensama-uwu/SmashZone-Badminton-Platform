@@ -32,6 +32,9 @@ x-dev-volumes: &dev-volumes
   - ../backend/report-service/app.js:/app/backend/report-service/app.js
   - ../backend/report-service/bin:/app/backend/report-service/bin
   - ../backend/report-service/src:/app/backend/report-service/src
+  - ../backend/reminder-service/app.js:/app/backend/reminder-service/app.js
+  - ../backend/reminder-service/bin:/app/backend/reminder-service/bin
+  - ../backend/reminder-service/src:/app/backend/reminder-service/src
   - ../backend/user-service/app.js:/app/backend/user-service/app.js
   - ../backend/user-service/bin:/app/backend/user-service/bin
   - ../backend/user-service/src:/app/backend/user-service/src
@@ -56,6 +59,17 @@ x-backend-service: &backend-service
   environment:
     NODE_ENV: development
     NODE_OPTIONS: --max-old-space-size=128
+    DATABASE_URL: postgresql://postgres:postgres@postgres:5432/project_cnm?schema=public
+    AMQP_URL: amqp://rabbitmq:5672
+    REDIS_URL: redis://redis:6379
+    AUTH_SERVICE_URL: http://auth-service:3001
+    USER_SERVICE_URL: http://user-service:3002
+    COURT_SERVICE_URL: http://court-service:3003
+    BOOKING_SERVICE_URL: http://booking-service:3004
+    PAYMENT_SERVICE_URL: http://payment-service:3005
+    NOTIFICATION_SERVICE_URL: http://notification-service:3006
+    REPORT_SERVICE_URL: http://report-service:3007
+    REMINDER_SERVICE_URL: http://reminder-service:3008
   volumes: *dev-volumes
   depends_on: *backend-depends
   <<: *node-dev-limits
@@ -214,6 +228,17 @@ services:
   report-service:
     <<: *backend-service
     command: npm run dev:report
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  reminder-service:
+    <<: *backend-service
+    command: npm run dev:reminder
     depends_on:
       postgres:
         condition: service_healthy

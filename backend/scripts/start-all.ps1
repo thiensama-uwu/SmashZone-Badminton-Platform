@@ -6,6 +6,7 @@ $services = @(
   @{ Name = 'payment'; Dir = 'backend/payment-service'; Port = 3005 },
   @{ Name = 'notification'; Dir = 'backend/notification-service'; Port = 3006 },
   @{ Name = 'report'; Dir = 'backend/report-service'; Port = 3007 },
+  @{ Name = 'reminder'; Dir = 'backend/reminder-service'; Port = 3008 },
   @{ Name = 'gateway'; Dir = 'backend/api-gateway'; Port = 3000 }
 )
 

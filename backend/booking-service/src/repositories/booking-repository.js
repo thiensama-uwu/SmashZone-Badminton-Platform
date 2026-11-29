@@ -166,18 +166,13 @@ class BookingRepository {
       }),
       prisma.booking.count({ where }),
     ]);
-    const userIds = [...new Set(records.map((item) => item.userId).filter(Boolean))];
-    const profiles = userIds.length
-      ? await prisma.userProfile.findMany({ where: { userId: { in: userIds } }, select: { userId: true, fullName: true } })
-      : [];
-    const profileMap = new Map(profiles.map((profile) => [profile.userId, profile.fullName]));
 
     return {
       items: records.map((item) => ({
         ...serializeBooking(item),
         userName: item.origin === "staff_manual"
           ? (item.paymentScenario?.manualCustomerName || "Vãng lai")
-          : (profileMap.get(item.userId) || null),
+          : null,
       })),
       pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
     };
@@ -561,6 +556,90 @@ class BookingRepository {
     return prisma.bookingOutboxEvent.update({
       where: { eventId },
       data: { publishedAt: new Date() },
+    });
+  }
+
+  async findBookingsByIds(ids) {
+    if (!ids.length) return [];
+    const records = await prisma.booking.findMany({
+      where: { id: { in: ids } },
+      include: { reservations: { orderBy: { startTime: "asc" } } },
+    });
+    return records.map(serializeBooking);
+  }
+
+  async findConfirmedBookingsInDates(dates) {
+    if (!dates.length) return [];
+    const records = await prisma.booking.findMany({
+      where: {
+        status: BOOKING_STATES.CONFIRMED,
+        date: { in: dates },
+      },
+      orderBy: [{ date: "asc" }, { startTime: "asc" }],
+    });
+    return records.map(serializeBooking);
+  }
+
+  async getTopCourtBookingCounts({ since, limit = 3 }) {
+    const groups = await prisma.booking.groupBy({
+      by: ["courtId"],
+      where: {
+        createdAt: { gte: since },
+        status: { notIn: [BOOKING_STATES.CANCELLED, BOOKING_STATES.EXPIRED] },
+      },
+      _count: { courtId: true },
+      orderBy: { _count: { courtId: "desc" } },
+      take: limit,
+    });
+    return groups.map((g) => ({ courtId: g.courtId, bookingCount: g._count.courtId }));
+  }
+
+  async anonymizeUserBookings(userId) {
+    return prisma.booking.updateMany({
+      where: { userId },
+      data: { userId: null },
+    });
+  }
+
+  async getReportSummary({ from, to } = {}) {
+    const where = {
+      status: { in: [BOOKING_STATES.CONFIRMED, BOOKING_STATES.CHECKED_IN] },
+    };
+    if (from || to) {
+      where.createdAt = {
+        ...(from ? { gte: new Date(from) } : {}),
+        ...(to ? { lte: new Date(to) } : {}),
+      };
+    }
+
+    const [totalBookings, revenue] = await Promise.all([
+      prisma.booking.count({ where }),
+      prisma.booking.aggregate({ where, _sum: { totalAmount: true } }),
+    ]);
+
+    return {
+      totalBookings,
+      confirmedBookings: totalBookings,
+      totalRevenue: revenue._sum.totalAmount || 0,
+    };
+  }
+
+  async listRevenueBookings({ from, to } = {}) {
+    const where = {
+      status: { in: [BOOKING_STATES.CONFIRMED, BOOKING_STATES.CHECKED_IN] },
+      ...(from || to
+        ? {
+            createdAt: {
+              ...(from ? { gte: new Date(from) } : {}),
+              ...(to ? { lte: new Date(to) } : {}),
+            },
+          }
+        : {}),
+    };
+    return prisma.booking.findMany({
+      where,
+      select: { date: true, totalAmount: true, courtId: true, createdAt: true },
+      orderBy: { createdAt: "asc" },
     });
   }
 }

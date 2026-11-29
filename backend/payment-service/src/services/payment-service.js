@@ -1,5 +1,6 @@
 const { Prisma } = require("../../../shared/generated/prisma");
 const { AppError } = require("../../../shared/lib/errors");
+const { requestJson } = require("../../../shared/lib/http-client");
 const { createEvent } = require("../../../shared/events/envelope");
 const { PAYMENT_STATES } = require("../../../shared/constants/booking");
 const { getRedisClient, redisKey } = require("../../../shared/lib/redis");
@@ -61,8 +62,26 @@ class PaymentService {
       }
     }
 
-    // 2) DB dedup check
-    const booking = await this.repository.findBookingForPayment(input.bookingId);
+    // 2) Fetch booking from booking-service (Database-per-Service)
+    let booking = null;
+    try {
+      booking = await requestJson(
+        "GET",
+        `${this.config.bookingServiceUrl}/internal/bookings/${input.bookingId}`,
+        {
+          headers: {
+            "x-internal-token": this.config.internalServiceToken,
+            "x-request-id": correlationId || undefined,
+          },
+        }
+      );
+    } catch (error) {
+      if (error instanceof AppError && error.status === 404) {
+        booking = null;
+      } else {
+        throw error;
+      }
+    }
     if (!booking) {
       throw new AppError(404, "BOOKING_NOT_FOUND", "Booking not found");
     }
@@ -552,6 +571,10 @@ class PaymentService {
     } catch (error) {
       this.config.logger.error("Failed to save payment webhook audit log", { reason: error.message });
     }
+  }
+
+  async internalGetExportData(query) {
+    return this.repository.listExportData(query);
   }
 }
 

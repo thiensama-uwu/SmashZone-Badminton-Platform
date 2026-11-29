@@ -60,21 +60,6 @@ class NotificationRepository {
     });
   }
 
-  async findBookingBrief(bookingId) {
-    return prisma.booking.findUnique({
-      where: { id: bookingId },
-      select: {
-        id: true,
-        userId: true,
-        bookingCode: true,
-        date: true,
-        startTime: true,
-        endTime: true,
-        totalAmount: true,
-      },
-    });
-  }
-
   async markRead(userId, ids) {
     const where = ids && ids.length
       ? { userId, id: { in: ids } }
@@ -86,19 +71,6 @@ class NotificationRepository {
     });
 
     return this.listByUser(userId);
-  }
-
-  async getStaffUserIds() {
-    const roles = await prisma.role.findMany({
-      where: { code: { in: ['admin', 'staff'] } },
-      select: { id: true }
-    });
-    const roleIds = roles.map(r => r.id);
-    const userRoles = await prisma.userRole.findMany({
-      where: { roleId: { in: roleIds } },
-      select: { userId: true }
-    });
-    return [...new Set(userRoles.map(ur => ur.userId))];
   }
 }
 

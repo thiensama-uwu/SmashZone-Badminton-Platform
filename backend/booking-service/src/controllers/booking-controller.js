@@ -100,6 +100,66 @@ function createBookingController(service) {
         next(error);
       }
     },
+    internalGetBooking: async (req, res, next) => {
+      try {
+        res.json(await service.internalGetBooking(req.params.id));
+      } catch (error) {
+        next(error);
+      }
+    },
+    internalBookingsBatch: async (req, res, next) => {
+      try {
+        const ids = String(req.query.ids || "")
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean);
+        res.json({ items: await service.internalListBookingsBatch(ids) });
+      } catch (error) {
+        next(error);
+      }
+    },
+    internalUpcomingBookings: async (req, res, next) => {
+      try {
+        const items = await service.internalListUpcomingBookings({
+          withinHours: req.query.withinHours,
+        });
+        res.json({ items });
+      } catch (error) {
+        next(error);
+      }
+    },
+    internalTopCourts: async (req, res, next) => {
+      try {
+        const items = await service.internalGetTopCourts({
+          days: req.query.days,
+          limit: req.query.limit,
+        });
+        res.json({ items });
+      } catch (error) {
+        next(error);
+      }
+    },
+    internalAnonymizeUser: async (req, res, next) => {
+      try {
+        res.json(await service.internalAnonymizeUser(req.body?.userId));
+      } catch (error) {
+        next(error);
+      }
+    },
+    internalReportSummary: async (req, res, next) => {
+      try {
+        res.json(await service.internalGetReportSummary(req.query));
+      } catch (error) {
+        next(error);
+      }
+    },
+    internalRevenueBookings: async (req, res, next) => {
+      try {
+        res.json({ items: await service.internalListRevenueBookings(req.query) });
+      } catch (error) {
+        next(error);
+      }
+    },
   };
 }
 

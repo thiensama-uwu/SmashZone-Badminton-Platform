@@ -20,6 +20,8 @@ function formatEventLabel(eventType) {
     'booking.cancelled': 'Đặt sân đã bị hủy',
     'booking.rescheduled': 'Đặt sân đã được đổi lịch',
     'booking.refunded': 'Hoàn tiền booking thành công',
+    'booking.expired': 'Giữ chỗ đã hết hạn',
+    'booking.reminder': 'Nhắc lịch chơi sắp tới',
     'payment.failed': 'Thanh toán thất bại',
   };
   return map[eventType] || 'Thông báo mới';

@@ -47,6 +47,7 @@ function createGatewayService(config) {
     { method: "GET", pattern: /^\/docs\/openapi.json$/ },
     { method: "POST", pattern: /^\/contact$/ },
     { method: "GET", pattern: /^\/uploads\// },
+    { method: "GET", pattern: /^\/schedule$/ },
   ];
 
   const adminRoutes = [
@@ -78,6 +79,8 @@ function createGatewayService(config) {
     { method: "POST", pattern: /^\/payments\/.+\/refund$/ },
     { method: "GET", pattern: /^\/payments\/refunds/ },
     { method: "POST", pattern: /^\/payments\/refunds\/.+\/mark-transferred$/ },
+    { method: "GET", pattern: /^\/reminders\// },
+    { method: "POST", pattern: /^\/reminders\// },
   ];
 
   const validators = [
@@ -158,6 +161,7 @@ function createGatewayService(config) {
     if (pathname.startsWith("/payments")) return config.paymentServiceUrl;
     if (pathname.startsWith("/notifications")) return config.notificationServiceUrl;
     if (pathname.startsWith("/reports")) return config.reportServiceUrl;
+    if (pathname.startsWith("/reminders")) return config.reminderServiceUrl;
     if (pathname.startsWith("/contact")) return config.userServiceUrl;
     return null;
   }
@@ -236,8 +240,15 @@ function createGatewayService(config) {
     return JSON.parse(fs.readFileSync(filePath, "utf8"));
   }
 
+  async function preflight(req) {
+    validate(req);
+    await applyRateLimit(req);
+    return assertAccess(req);
+  }
+
   return {
     proxy,
+    preflight,
     uploadImage,
     getOpenApi,
     getUploadsDir: () => uploadsDir,

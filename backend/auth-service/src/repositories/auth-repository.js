@@ -33,14 +33,6 @@ class AuthRepository {
     return mapAuthUser(record);
   }
 
-  async findByPhone(phone) {
-    const profile = await prisma.userProfile.findFirst({
-      where: { phone },
-    });
-    if (!profile) return null;
-    return this.findById(profile.userId);
-  }
-
   async createUser({ email, phone, passwordHash, roles }) {
     const roleRecords = await prisma.role.findMany({ where: { code: { in: roles } } });
     const created = await prisma.authUser.create({
@@ -111,6 +103,59 @@ class AuthRepository {
       data: { passwordHash },
     });
     return this.findById(userId);
+  }
+
+  async listUsers({ page = 1, limit = 20, search } = {}) {
+    const skip = (page - 1) * limit;
+    const where = search ? { email: { contains: search, mode: "insensitive" } } : {};
+    const [records, total] = await Promise.all([
+      prisma.authUser.findMany({
+        where,
+        include: { userRoles: { include: { role: true } } },
+        orderBy: { createdAt: "desc" },
+        skip,
+        take: limit,
+      }),
+      prisma.authUser.count({ where }),
+    ]);
+
+    return {
+      items: records.map(mapAuthUser),
+      pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
+    };
+  }
+
+  async updateUserRoles(userId, roleCodes) {
+    const roleRecords = await prisma.role.findMany({ where: { code: { in: roleCodes } } });
+    await prisma.userRole.deleteMany({ where: { userId } });
+    if (roleRecords.length) {
+      await prisma.userRole.createMany({
+        data: roleRecords.map((r) => ({ userId, roleId: r.id })),
+      });
+    }
+    return this.findById(userId);
+  }
+
+  async deleteUser(userId) {
+    return prisma.authUser.delete({ where: { id: userId } });
+  }
+
+  async getStaffUserIds() {
+    const roles = await prisma.role.findMany({
+      where: { code: { in: ["admin", "staff"] } },
+      select: { id: true },
+    });
+    const roleIds = roles.map((r) => r.id);
+    if (!roleIds.length) return [];
+    const userRoles = await prisma.userRole.findMany({
+      where: { roleId: { in: roleIds } },
+      select: { userId: true },
+    });
+    return [...new Set(userRoles.map((ur) => ur.userId))];
+  }
+
+  async countUsers() {
+    return prisma.authUser.count();
   }
 }
 

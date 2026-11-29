@@ -417,6 +417,21 @@ exports.Prisma.DeliveryAttemptScalarFieldEnum = {
   createdAt: 'createdAt'
 };
 
+exports.Prisma.ReminderLogScalarFieldEnum = {
+  id: 'id',
+  bookingId: 'bookingId',
+  userId: 'userId',
+  courtId: 'courtId',
+  bookingDate: 'bookingDate',
+  startTime: 'startTime',
+  endTime: 'endTime',
+  leadHours: 'leadHours',
+  status: 'status',
+  dedupKey: 'dedupKey',
+  remindedAt: 'remindedAt',
+  createdAt: 'createdAt'
+};
+
 exports.Prisma.SortOrder = {
   asc: 'asc',
   desc: 'desc'
@@ -472,7 +487,8 @@ exports.Prisma.ModelName = {
   PaymentWebhookLog: 'PaymentWebhookLog',
   Notification: 'Notification',
   PushSubscription: 'PushSubscription',
-  DeliveryAttempt: 'DeliveryAttempt'
+  DeliveryAttempt: 'DeliveryAttempt',
+  ReminderLog: 'ReminderLog'
 };
 
 /**

@@ -5,5 +5,7 @@ module.exports = {
   port: Number(process.env.PORT || 3002),
   jwtSecret: process.env.JWT_SECRET || "dev-access-secret",
   internalServiceToken: process.env.INTERNAL_SERVICE_TOKEN || "local-internal-token",
+  authServiceUrl: process.env.AUTH_SERVICE_URL || "http://localhost:3001",
+  bookingServiceUrl: process.env.BOOKING_SERVICE_URL || "http://localhost:3004",
   logger: createLogger("user-service"),
 };

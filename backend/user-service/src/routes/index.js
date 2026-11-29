@@ -1,6 +1,7 @@
 const express = require("express");
 const roles = require("../../../shared/constants/roles");
 const { requireAuth, requireRoles } = require("../../../shared/middleware/auth");
+const { requireInternalToken } = require("../../../shared/middleware/internal-auth");
 const { validate } = require("../../../shared/middleware/validate");
 const { createUserController } = require("../controllers/user-controller");
 const { bootstrapProfileSchema, updateProfileSchema, adminUpdateUserSchema, adminCreateUserSchema, listUsersQuerySchema } = require("../models/user-schemas");
@@ -9,8 +10,11 @@ function createUserRouter(service, config) {
   const router = express.Router();
   const controller = createUserController(service, config);
   const auth = requireAuth({ jwtSecret: config.jwtSecret });
+  const internalAuth = requireInternalToken(config);
 
-  router.post("/internal/profiles/bootstrap", validate(bootstrapProfileSchema), controller.bootstrapProfile);
+  router.post("/internal/profiles/bootstrap", internalAuth, validate(bootstrapProfileSchema), controller.bootstrapProfile);
+  router.get("/internal/profiles/by-phone", internalAuth, controller.internalProfileByPhone);
+  router.get("/internal/profiles/batch", internalAuth, controller.internalProfilesBatch);
   router.get("/users/me", auth, controller.me);
   router.patch("/users/me", auth, validate(updateProfileSchema), controller.updateMe);
 

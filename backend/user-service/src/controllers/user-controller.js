@@ -13,6 +13,28 @@ function createUserController(service, config) {
         next(error);
       }
     },
+    internalProfileByPhone: async (req, res, next) => {
+      try {
+        const profile = await service.getByPhone(req.query.phone || "");
+        if (!profile) {
+          throw new AppError(404, "PROFILE_NOT_FOUND", "Profile not found");
+        }
+        res.json(profile);
+      } catch (error) {
+        next(error);
+      }
+    },
+    internalProfilesBatch: async (req, res, next) => {
+      try {
+        const ids = String(req.query.ids || "")
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean);
+        res.json({ items: await service.getProfilesBatch(ids) });
+      } catch (error) {
+        next(error);
+      }
+    },
     me: async (req, res, next) => {
       try {
         res.json(await service.getMe(req.auth.sub));

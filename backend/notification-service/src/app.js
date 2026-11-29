@@ -23,6 +23,8 @@ createBroker({ amqpUrl: config.amqpUrl, serviceName: config.serviceName, logger:
     await broker.consume("booking.cancelled", async (event) => service.dispatchFromEvent(event));
     await broker.consume("booking.rescheduled", async (event) => service.dispatchFromEvent(event));
     await broker.consume("booking.refunded", async (event) => service.dispatchFromEvent(event));
+    await broker.consume("booking.expired", async (event) => service.dispatchFromEvent(event));
+    await broker.consume("booking.reminder", async (event) => service.dispatchFromEvent(event));
     await broker.consume("payment.failed", async (event) => service.dispatchFromEvent(event));
   })
   .catch((error) => {

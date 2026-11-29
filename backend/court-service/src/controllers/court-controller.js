@@ -120,6 +120,24 @@ function createCourtController(service, config) {
         next(error);
       }
     },
+    internalCourtsBatch: async (req, res, next) => {
+      try {
+        const ids = String(req.query.ids || "")
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean);
+        res.json({ items: await service.getCourtsBatch(ids) });
+      } catch (error) {
+        next(error);
+      }
+    },
+    internalActiveCount: async (req, res, next) => {
+      try {
+        res.json({ activeCourts: await service.countActiveCourts() });
+      } catch (error) {
+        next(error);
+      }
+    },
   };
 }
 

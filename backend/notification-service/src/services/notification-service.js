@@ -1,4 +1,5 @@
 const { NOTIFICATION_RETRY_MS } = require("../../../shared/constants/booking");
+const { requestJson } = require("../../../shared/lib/http-client");
 
 const CUSTOMER_EVENT_TYPES = new Set([
   "booking.confirmed",
@@ -7,6 +8,7 @@ const CUSTOMER_EVENT_TYPES = new Set([
   "booking.refunded",
   "payment.failed",
   "booking.expired",
+  "booking.reminder",
 ]);
 
 const STAFF_EVENT_TYPES = new Set([
@@ -51,6 +53,45 @@ class NotificationService {
     return this.repository.markRead(userId, ids);
   }
 
+  async _fetchBookingBrief(bookingId, payload) {
+    if (payload?.bookingCode && payload?.date && payload?.startTime && payload?.endTime) {
+      return {
+        id: bookingId,
+        userId: payload.userId || null,
+        bookingCode: payload.bookingCode,
+        date: payload.date,
+        startTime: payload.startTime,
+        endTime: payload.endTime,
+        totalAmount: payload.totalAmount || null,
+      };
+    }
+
+    try {
+      return await requestJson(
+        "GET",
+        `${this.config.bookingServiceUrl}/internal/bookings/${bookingId}`,
+        { headers: { "x-internal-token": this.config.internalServiceToken } }
+      );
+    } catch (error) {
+      this.config.logger.warn("Booking brief fetch skipped", { bookingId, reason: error.message });
+      return null;
+    }
+  }
+
+  async _fetchStaffUserIds() {
+    try {
+      const res = await requestJson(
+        "GET",
+        `${this.config.authServiceUrl}/internal/users/staff-ids`,
+        { headers: { "x-internal-token": this.config.internalServiceToken } }
+      );
+      return res.items || [];
+    } catch (error) {
+      this.config.logger.warn("Staff IDs fetch skipped", { reason: error.message });
+      return [];
+    }
+  }
+
   async dispatchFromEvent(event) {
     const isCustomerEvent = CUSTOMER_EVENT_TYPES.has(event.event_type);
     const isStaffEvent = STAFF_EVENT_TYPES.has(event.event_type);
@@ -60,7 +101,7 @@ class NotificationService {
     }
 
     const inferredBookingId = event.payload?.bookingId || (event.event_type.startsWith("booking.") ? event.aggregate_id : null);
-    const booking = inferredBookingId ? await this.repository.findBookingBrief(inferredBookingId) : null;
+    const booking = inferredBookingId ? await this._fetchBookingBrief(inferredBookingId, event.payload) : null;
     
     // Determine target user IDs
     let targetUserIds = [];
@@ -69,7 +110,7 @@ class NotificationService {
       if (uId) targetUserIds.push(uId);
     }
     if (isStaffEvent) {
-      const staffIds = await this.repository.getStaffUserIds();
+      const staffIds = await this._fetchStaffUserIds();
       targetUserIds = [...new Set([...targetUserIds, ...staffIds])];
     }
 
@@ -173,6 +214,12 @@ class NotificationService {
         return bookingInfo
           ? `Có đơn đặt sân mới đang chờ xác nhận: ${bookingInfo}.`
           : "Có đơn đặt sân mới đang chờ xác nhận và thanh toán.";
+      case "booking.reminder": {
+        const courtLabel = payload?.courtName ? ` tại ${payload.courtName}` : "";
+        return bookingInfo
+          ? `Nhắc lịch sắp tới${courtLabel}: ${bookingInfo}.`
+          : `Bạn có lịch chơi cầu lông sắp diễn ra${courtLabel}.`;
+      }
       default:
         return "Bạn có thông báo mới.";
     }

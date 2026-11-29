@@ -1,6 +1,7 @@
 const express = require("express");
 const roles = require("../../../shared/constants/roles");
 const { requireAuth, requireRoles } = require("../../../shared/middleware/auth");
+const { requireInternalToken } = require("../../../shared/middleware/internal-auth");
 const { validate } = require("../../../shared/middleware/validate");
 const { createPaymentController } = require("../controllers/payment-controller");
 const { createPaymentSchema, webhookSchema, refundSchema, manualCompleteRefundSchema, failRefundSchema, retryRefundSchema } = require("../models/payment-schemas");
@@ -9,6 +10,9 @@ function createPaymentRouter(service, config) {
   const router = express.Router();
   const controller = createPaymentController(service, config);
   const auth = requireAuth({ jwtSecret: config.jwtSecret });
+  const internalAuth = requireInternalToken(config);
+
+  router.get("/internal/payments/export-data", internalAuth, controller.internalExportData);
 
   router.post("/payments/webhook/mock/sign", validate(webhookSchema), controller.signWebhook);
   router.post("/payments/webhook/mock", validate(webhookSchema), controller.webhook);

@@ -1,5 +1,26 @@
 name: project-cnm
 
+x-docker-env: &docker-env
+  DATABASE_URL: postgresql://postgres:postgres@postgres:5432/project_cnm?schema=public
+  AMQP_URL: amqp://rabbitmq:5672
+  REDIS_URL: redis://redis:6379
+  AUTH_SERVICE_URL: http://auth-service:3001
+  USER_SERVICE_URL: http://user-service:3002
+  COURT_SERVICE_URL: http://court-service:3003
+  BOOKING_SERVICE_URL: http://booking-service:3004
+  PAYMENT_SERVICE_URL: http://payment-service:3005
+  NOTIFICATION_SERVICE_URL: http://notification-service:3006
+  REPORT_SERVICE_URL: http://report-service:3007
+  REMINDER_SERVICE_URL: http://reminder-service:3008
+
+x-backend-depends: &backend_depends
+  postgres:
+    condition: service_healthy
+  rabbitmq:
+    condition: service_healthy
+  redis:
+    condition: service_healthy
+
 services:
   # -----------------------------------------------
   # 1. CORE INFRASTRUCTURE
@@ -40,6 +61,11 @@ services:
     volumes:
       - redis_data:/data
     command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   # -----------------------------------------------
   # 2. DATABASE MIGRATION & SEED RUNNER
@@ -49,11 +75,13 @@ services:
       context: ..
       dockerfile: infra/Dockerfile
     command: >
-      sh -c "npm run db:push && npm run db:seed"
+      sh -c "npm run db:push && (npm run db:seed || true)"
     env_file: ../.env
+    environment: *docker-env
     depends_on:
       postgres:
         condition: service_healthy
+    restart: "no"
 
   # -----------------------------------------------
   # 3. API GATEWAY (FRONTEND ENTRYPOINT)
@@ -66,16 +94,16 @@ services:
     ports:
       - "3000:3000"
     env_file: ../.env
+    environment: *docker-env
     volumes:
       - uploads_data:/app/backend/api-gateway/uploads
     depends_on:
-      postgres:
-        condition: service_healthy
-      rabbitmq:
-        condition: service_healthy
+      <<: *backend_depends
+      db-setup:
+        condition: service_completed_successfully
 
   # -----------------------------------------------
-  # 4. MICROSERVICES
+  # 4. CORE MICROSERVICES
   # -----------------------------------------------
   auth-service:
     build:
@@ -83,11 +111,11 @@ services:
       dockerfile: infra/Dockerfile
     command: npm run start:auth
     env_file: ../.env
-    depends_on: &backend_depends
-      postgres:
-        condition: service_healthy
-      rabbitmq:
-        condition: service_healthy
+    environment: *docker-env
+    depends_on:
+      <<: *backend_depends
+      db-setup:
+        condition: service_completed_successfully
 
   user-service:
     build:
@@ -95,15 +123,23 @@ services:
       dockerfile: infra/Dockerfile
     command: npm run start:user
     env_file: ../.env
-    depends_on: *backend_depends
-    
+    environment: *docker-env
+    depends_on:
+      <<: *backend_depends
+      db-setup:
+        condition: service_completed_successfully
+
   court-service:
     build:
       context: ..
       dockerfile: infra/Dockerfile
     command: npm run start:court
     env_file: ../.env
-    depends_on: *backend_depends
+    environment: *docker-env
+    depends_on:
+      <<: *backend_depends
+      db-setup:
+        condition: service_completed_successfully
 
   booking-service:
     build:
@@ -111,7 +147,11 @@ services:
       dockerfile: infra/Dockerfile
     command: npm run start:booking
     env_file: ../.env
-    depends_on: *backend_depends
+    environment: *docker-env
+    depends_on:
+      <<: *backend_depends
+      db-setup:
+        condition: service_completed_successfully
 
   payment-service:
     build:
@@ -119,7 +159,11 @@ services:
       dockerfile: infra/Dockerfile
     command: npm run start:payment
     env_file: ../.env
-    depends_on: *backend_depends
+    environment: *docker-env
+    depends_on:
+      <<: *backend_depends
+      db-setup:
+        condition: service_completed_successfully
 
   notification-service:
     build:
@@ -127,7 +171,11 @@ services:
       dockerfile: infra/Dockerfile
     command: npm run start:notification
     env_file: ../.env
-    depends_on: *backend_depends
+    environment: *docker-env
+    depends_on:
+      <<: *backend_depends
+      db-setup:
+        condition: service_completed_successfully
 
   report-service:
     build:
@@ -135,7 +183,35 @@ services:
       dockerfile: infra/Dockerfile
     command: npm run start:report
     env_file: ../.env
-    depends_on: *backend_depends
+    environment: *docker-env
+    depends_on:
+      <<: *backend_depends
+      db-setup:
+        condition: service_completed_successfully
+
+  reminder-service:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile
+    command: npm run start:reminder
+    env_file: ../.env
+    environment: *docker-env
+    depends_on:
+      <<: *backend_depends
+      db-setup:
+        condition: service_completed_successfully
+
+  # -----------------------------------------------
+  # 5. FRONTEND WEB UI
+  # -----------------------------------------------
+  frontend:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.frontend
+    ports:
+      - "5173:80"
+    depends_on:
+      - api-gateway
 
 volumes:
   postgres_data:

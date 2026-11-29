@@ -10,6 +10,7 @@ COPY backend/court-service/package.json backend/court-service/package.json
 COPY backend/notification-service/package.json backend/notification-service/package.json
 COPY backend/payment-service/package.json backend/payment-service/package.json
 COPY backend/report-service/package.json backend/report-service/package.json
+COPY backend/reminder-service/package.json backend/reminder-service/package.json
 COPY backend/user-service/package.json backend/user-service/package.json
 
 RUN npm ci

@@ -1,6 +1,7 @@
 const express = require("express");
 const roles = require("../../../shared/constants/roles");
 const { requireAuth, requireRoles } = require("../../../shared/middleware/auth");
+const { requireInternalToken } = require("../../../shared/middleware/internal-auth");
 const { validate } = require("../../../shared/middleware/validate");
 const { createBookingController } = require("../controllers/booking-controller");
 const { holdSchema, createBookingSchema, cancelBookingSchema, rescheduleSchema, staffCreateSchema, reservationQuerySchema } = require("../models/booking-schemas");
@@ -9,8 +10,16 @@ function createBookingRouter(service, config) {
   const router = express.Router();
   const controller = createBookingController(service);
   const auth = requireAuth({ jwtSecret: config.jwtSecret });
+  const internalAuth = requireInternalToken(config);
 
   router.get("/internal/reservations", validate(reservationQuerySchema, "query"), controller.reservations);
+  router.get("/internal/bookings/upcoming", internalAuth, controller.internalUpcomingBookings);
+  router.get("/internal/bookings/batch", internalAuth, controller.internalBookingsBatch);
+  router.get("/internal/bookings/stats/top-courts", internalAuth, controller.internalTopCourts);
+  router.get("/internal/bookings/stats/summary", internalAuth, controller.internalReportSummary);
+  router.get("/internal/bookings/revenue", internalAuth, controller.internalRevenueBookings);
+  router.post("/internal/bookings/anonymize-user", internalAuth, controller.internalAnonymizeUser);
+  router.get("/internal/bookings/:id", internalAuth, controller.internalGetBooking);
   router.post("/bookings/staff-create", auth, requireRoles([roles.ADMIN, roles.STAFF]), validate(staffCreateSchema), controller.staffCreate);
   router.post("/bookings/hold", auth, validate(holdSchema), controller.hold);
   router.post("/bookings", auth, validate(createBookingSchema), controller.createBooking);

@@ -75,7 +75,44 @@ class CourtService {
     const fallback = this.getFallback(cacheKey);
     if (fallback) return fallback;
 
-    const result = await this.repository.getFeaturedCourts(limit);
+    let topCourts = [];
+    try {
+      const stats = await requestJson(
+        "GET",
+        `${this.config.bookingServiceUrl}/internal/bookings/stats/top-courts?days=30&limit=${limit}`,
+        { headers: { "x-internal-token": this.config.internalServiceToken } }
+      );
+      topCourts = stats.items || [];
+    } catch (error) {
+      this.config.logger.warn("Booking top-courts stats unavailable; falling back to active courts", {
+        reason: error.message,
+      });
+    }
+
+    let result;
+    if (topCourts.length === 0) {
+      const active = await this.repository.listActiveCourts({ limit });
+      result = active.map((c) => ({ ...c, bookingCount: 0 }));
+    } else {
+      const countMap = Object.fromEntries(topCourts.map((t) => [t.courtId, t.bookingCount]));
+      const courts = await this.repository.listCourtsByIds(
+        topCourts.map((t) => t.courtId),
+        { activeOnly: true }
+      );
+      const sorted = courts
+        .map((c) => ({ ...c, bookingCount: countMap[c.id] || 0 }))
+        .sort((a, b) => b.bookingCount - a.bookingCount)
+        .slice(0, limit);
+
+      if (sorted.length < limit) {
+        const extra = await this.repository.listActiveCourts({
+          limit: limit - sorted.length,
+          excludeIds: sorted.map((c) => c.id),
+        });
+        sorted.push(...extra.map((c) => ({ ...c, bookingCount: 0 })));
+      }
+      result = sorted;
+    }
 
     const ttlMs = this.config.cacheTtlCourtsListMs;
     const ok = await redisCache.set(this.redisClient, cacheKey, result, ttlMs);
@@ -370,6 +407,15 @@ class CourtService {
     }
 
     this.invalidateFallback(fullPrefix);
+  }
+
+  async getCourtsBatch(ids) {
+    const uniqueIds = [...new Set((ids || []).filter(Boolean))];
+    return this.repository.listCourtsByIds(uniqueIds);
+  }
+
+  async countActiveCourts() {
+    return this.repository.countActiveCourts();
   }
 
   async recordAndPublish(event) {

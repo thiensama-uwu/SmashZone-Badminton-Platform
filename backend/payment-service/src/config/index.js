@@ -6,6 +6,8 @@ module.exports = {
   port: Number(process.env.PORT || 3005),
   jwtSecret: process.env.JWT_SECRET || "dev-access-secret",
   webhookSecret: process.env.MOCK_WEBHOOK_SECRET || "mock-webhook-secret",
+  bookingServiceUrl: process.env.BOOKING_SERVICE_URL || "http://localhost:3004",
+  internalServiceToken: process.env.INTERNAL_SERVICE_TOKEN || "local-internal-token",
   amqpUrl: process.env.AMQP_URL || "amqp://localhost:5672",
   paymentTimeoutMs: Number(process.env.PAYMENT_TIMEOUT_MS || 120000),
   reconcileIntervalMs: Number(process.env.RECONCILE_INTERVAL_MS || 120000),

@@ -1,6 +1,7 @@
 const express = require("express");
 const roles = require("../../../shared/constants/roles");
 const { requireAuth, requireRoles } = require("../../../shared/middleware/auth");
+const { requireInternalToken } = require("../../../shared/middleware/internal-auth");
 const { validate } = require("../../../shared/middleware/validate");
 const { createCourtController } = require("../controllers/court-controller");
 const {
@@ -17,7 +18,10 @@ function createCourtRouter(service, config) {
   const router = express.Router();
   const controller = createCourtController(service, config);
   const auth = requireAuth({ jwtSecret: config.jwtSecret });
+  const internalAuth = requireInternalToken(config);
 
+  router.get("/internal/courts/batch", internalAuth, controller.internalCourtsBatch);
+  router.get("/internal/courts/stats/active-count", internalAuth, controller.internalActiveCount);
   router.get("/courts", validate(listCourtsQuerySchema, "query"), controller.listCourts);
   router.get("/courts/featured", controller.featuredCourts);
   router.get("/courts/availability", validate(availabilityQuerySchema, "query"), controller.availability);

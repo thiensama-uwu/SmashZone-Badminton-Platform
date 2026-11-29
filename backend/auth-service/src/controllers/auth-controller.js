@@ -73,6 +73,64 @@ function createAuthController(service) {
         next(error);
       }
     },
+    internalListUsers: async (req, res, next) => {
+      try {
+        res.json(await service.internalListUsers(req.query));
+      } catch (error) {
+        next(error);
+      }
+    },
+    internalGetUser: async (req, res, next) => {
+      try {
+        res.json(await service.internalGetUser(req.params.id));
+      } catch (error) {
+        next(error);
+      }
+    },
+    internalFindByEmail: async (req, res, next) => {
+      try {
+        const user = await service.internalFindByEmail(req.query.email || "");
+        res.json({ user });
+      } catch (error) {
+        next(error);
+      }
+    },
+    internalCreateUser: async (req, res, next) => {
+      try {
+        res.status(201).json(await service.internalCreateUser(req.body));
+      } catch (error) {
+        next(error);
+      }
+    },
+    internalUpdateRoles: async (req, res, next) => {
+      try {
+        res.json(await service.internalUpdateUserRoles(req.params.id, req.body.roles || []));
+      } catch (error) {
+        next(error);
+      }
+    },
+    internalDeleteUser: async (req, res, next) => {
+      try {
+        await service.internalDeleteUser(req.params.id);
+        res.status(204).send();
+      } catch (error) {
+        next(error);
+      }
+    },
+    internalGetStaffIds: async (req, res, next) => {
+      try {
+        res.json(await service.internalGetStaffIds());
+      } catch (error) {
+        next(error);
+      }
+    },
+    internalCountUsers: async (req, res, next) => {
+      try {
+        res.json(await service.internalCountUsers());
+      } catch (error) {
+        next(error);
+      }
+    },
   };
 }
 

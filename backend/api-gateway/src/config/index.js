@@ -11,6 +11,8 @@ module.exports = {
   paymentServiceUrl: process.env.PAYMENT_SERVICE_URL || "http://localhost:3005",
   notificationServiceUrl: process.env.NOTIFICATION_SERVICE_URL || "http://localhost:3006",
   reportServiceUrl: process.env.REPORT_SERVICE_URL || "http://localhost:3007",
+  reminderServiceUrl: process.env.REMINDER_SERVICE_URL || "http://localhost:3008",
+  internalServiceToken: process.env.INTERNAL_SERVICE_TOKEN || "local-internal-token",
   redisUrl: process.env.REDIS_URL || "redis://localhost:6379",
   redisPrefix: process.env.REDIS_PREFIX || "cnm",
   logger: createLogger("api-gateway"),

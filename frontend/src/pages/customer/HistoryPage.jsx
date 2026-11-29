@@ -219,7 +219,7 @@ export default function HistoryPage() {
                     <div className="bg-surface-low rounded-lg p-3 text-sm space-y-2">
                       <div className="flex justify-between"><span className="text-on-surface-variant">Mã booking</span><span className="font-mono">{b.bookingCode}</span></div>
                       {/* YC19: Show full court name instead of ID */}
-                      <div className="flex justify-between"><span className="text-on-surface-variant">Sân</span><span>{getCourtName(b.courtId)}</span></div>
+                      <div className="flex justify-between"><span className="text-on-surface-variant">Sân</span><span>{b.courtName || b.court?.name || getCourtName(b.courtId)}</span></div>
                       <div className="flex justify-between"><span className="text-on-surface-variant">Ngày</span><span>{b.date}</span></div>
                       <div className="flex justify-between items-start"><span className="text-on-surface-variant">Giờ</span><span className="text-right whitespace-pre-line">{formatBookingSlots(b.reservations, b.startTime, b.endTime)}</span></div>
                       <div className="flex justify-between pt-2 border-t border-outline-variant/20">

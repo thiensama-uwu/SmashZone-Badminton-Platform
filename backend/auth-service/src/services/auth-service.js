@@ -93,7 +93,7 @@ class AuthService {
     }
 
     if (input.phone) {
-      const existingByPhone = await this.repository.findByPhone(input.phone);
+      const existingByPhone = await this.findByPhoneViaUserService(input.phone, meta.correlationId);
       if (existingByPhone) {
         throw new AppError(409, "PHONE_TAKEN", "Phone already exists");
       }
@@ -142,7 +142,7 @@ class AuthService {
     }
 
     const user = input.phone
-      ? await this.repository.findByPhone(input.phone)
+      ? await this.findByPhoneViaUserService(input.phone, meta.correlationId)
       : await this.repository.findByEmail(input.email);
 
     if (!user) {
@@ -315,6 +315,79 @@ class AuthService {
     await this.repository.updatePassword(user.id, passwordHash);
     await this.repository.clearOtp(otpRecord.id);
     return { success: true };
+  }
+
+  async findByPhoneViaUserService(phone, correlationId) {
+    try {
+      const profile = await requestJson(
+        "GET",
+        `${this.config.userServiceUrl}/internal/profiles/by-phone?phone=${encodeURIComponent(phone)}`,
+        {
+          headers: {
+            "x-internal-token": this.config.internalServiceToken,
+            "x-request-id": correlationId || undefined,
+          },
+        }
+      );
+      if (!profile?.userId) return null;
+      return this.repository.findById(profile.userId);
+    } catch (error) {
+      if (error instanceof AppError && error.status === 404) {
+        return null;
+      }
+      throw error;
+    }
+  }
+
+  async internalListUsers(query) {
+    const res = await this.repository.listUsers({
+      page: Number(query.page) || 1,
+      limit: Number(query.limit) || 20,
+      search: query.search,
+    });
+    return {
+      items: res.items.map(toPublicUser),
+      pagination: res.pagination,
+    };
+  }
+
+  async internalGetUser(userId) {
+    const user = await this.repository.findById(userId);
+    if (!user) throw new AppError(404, "USER_NOT_FOUND", "User not found");
+    return toPublicUser(user);
+  }
+
+  async internalFindByEmail(email) {
+    const user = await this.repository.findByEmail(email);
+    return user ? toPublicUser(user) : null;
+  }
+
+  async internalCreateUser({ email, passwordHash, roles: roleCodes }) {
+    const created = await this.repository.createUser({
+      email,
+      passwordHash,
+      roles: roleCodes,
+    });
+    return toPublicUser(created);
+  }
+
+  async internalUpdateUserRoles(userId, roleCodes) {
+    const updated = await this.repository.updateUserRoles(userId, roleCodes);
+    if (!updated) throw new AppError(404, "USER_NOT_FOUND", "User not found");
+    return toPublicUser(updated);
+  }
+
+  async internalDeleteUser(userId) {
+    await this.repository.deleteUser(userId);
+    return { deleted: true };
+  }
+
+  async internalGetStaffIds() {
+    return { items: await this.repository.getStaffUserIds() };
+  }
+
+  async internalCountUsers() {
+    return { total: await this.repository.countUsers() };
   }
 }
 

@@ -45,18 +45,6 @@ class PaymentRepository {
     });
   }
 
-  async findBookingForPayment(bookingId) {
-    return prisma.booking.findUnique({
-      where: { id: bookingId },
-      select: {
-        id: true,
-        userId: true,
-        totalAmount: true,
-        policySnapshot: true,
-      },
-    });
-  }
-
   async listTimedOutPending(now) {
     return prisma.payment.findMany({
       where: {
@@ -243,6 +231,39 @@ class PaymentRepository {
       where: { eventId },
       data: { publishedAt: new Date() },
     });
+  }
+
+  async listExportData({ from, to } = {}) {
+    const buildRange = (field) => {
+      if (!from && !to) return {};
+      const range = {};
+      if (from) range.gte = new Date(`${from}T00:00:00.000Z`);
+      if (to) {
+        const end = new Date(`${to}T00:00:00.000Z`);
+        end.setUTCDate(end.getUTCDate() + 1);
+        range.lt = end;
+      }
+      return { [field]: range };
+    };
+
+    const [payments, refunds] = await Promise.all([
+      prisma.payment.findMany({
+        where: {
+          status: { in: ["COMPLETED", "REFUNDED"] },
+          ...buildRange("updatedAt"),
+        },
+        orderBy: { updatedAt: "asc" },
+      }),
+      prisma.refund.findMany({
+        where: {
+          status: { in: ["PENDING", "SUCCEEDED", "FAILED"] },
+          ...buildRange("createdAt"),
+        },
+        orderBy: { createdAt: "asc" },
+      }),
+    ]);
+
+    return { payments, refunds };
   }
 }
 

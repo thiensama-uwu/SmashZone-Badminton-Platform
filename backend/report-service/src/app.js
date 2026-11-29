@@ -3,7 +3,7 @@ const config = require("./config");
 const { ReportService } = require("./services/report-service");
 const { createReportRouter } = require("./routes");
 
-const service = new ReportService();
+const service = new ReportService({ config });
 
 const app = createServiceApp({
   serviceName: config.serviceName,

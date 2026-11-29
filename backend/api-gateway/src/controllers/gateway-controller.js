@@ -1,4 +1,4 @@
-function createGatewayController(service) {
+function createGatewayController(service, compositionService) {
   return {
     docs: async (req, res, next) => {
       try {
@@ -10,6 +10,30 @@ function createGatewayController(service) {
     proxy: async (req, res, next) => {
       try {
         await service.proxy(req, res);
+      } catch (error) {
+        next(error);
+      }
+    },
+    composedBookingHistory: async (req, res, next) => {
+      try {
+        await service.preflight(req);
+        res.json(await compositionService.composeBookingHistory(req));
+      } catch (error) {
+        next(error);
+      }
+    },
+    composedBookingDetail: async (req, res, next) => {
+      try {
+        await service.preflight(req);
+        res.json(await compositionService.composeBookingDetail(req));
+      } catch (error) {
+        next(error);
+      }
+    },
+    composedSchedule: async (req, res, next) => {
+      try {
+        await service.preflight(req);
+        res.json(await compositionService.composeSchedule(req));
       } catch (error) {
         next(error);
       }

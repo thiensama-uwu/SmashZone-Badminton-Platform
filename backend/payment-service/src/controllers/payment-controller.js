@@ -104,6 +104,13 @@ function createPaymentController(service, config) {
         next(error);
       }
     },
+    internalExportData: async (req, res, next) => {
+      try {
+        res.json(await service.internalGetExportData(req.query));
+      } catch (error) {
+        next(error);
+      }
+    },
   };
 }
 
