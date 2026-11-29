@@ -736,4 +736,6 @@ class BookingService {
 
 module.exports = {
   BookingService,
+  normalizeHoldSegments,
+  assertSegmentsNotInPast,
 };

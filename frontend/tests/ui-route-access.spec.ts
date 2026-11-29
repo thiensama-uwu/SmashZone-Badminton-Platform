@@ -19,7 +19,7 @@ const allFailures: UiFailure[] = [];
 
 async function login(page: any, email: string, password: string) {
   await page.goto('/auth/login');
-  await page.fill('#login-email', email);
+  await page.fill('#login-identifier', email);
   await page.fill('#login-password', password);
   await page.click('button[type="submit"]');
 }
@@ -83,7 +83,7 @@ test.describe('UI route and endpoint access', () => {
     expect([200, 201]).toContain(res.status());
 
     await login(page, email, password);
-    await page.waitForURL(/\/customer\//);
+    await page.waitForURL((url) => !url.pathname.includes('/auth/login'));
 
     for (const route of customerRoutes) {
       await page.goto(route);

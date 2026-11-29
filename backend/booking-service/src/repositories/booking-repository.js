@@ -646,4 +646,5 @@ class BookingRepository {
 
 module.exports = {
   BookingRepository,
+  timeRangesOverlap,
 };

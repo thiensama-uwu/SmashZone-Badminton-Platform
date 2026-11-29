@@ -40,11 +40,12 @@ function Invoke-TestRequest {
   }
 
   try {
-    $jsonBody = $null
     if ($null -ne $Body) {
       $jsonBody = $Body | ConvertTo-Json -Depth 8
+      $resp = Invoke-WebRequest -UseBasicParsing -Uri "$BaseUrl$Path" -Method $Method -Headers $headers -ContentType "application/json" -Body $jsonBody -TimeoutSec 15
+    } else {
+      $resp = Invoke-WebRequest -UseBasicParsing -Uri "$BaseUrl$Path" -Method $Method -Headers $headers -TimeoutSec 15
     }
-    $resp = Invoke-WebRequest -Uri "$BaseUrl$Path" -Method $Method -Headers $headers -ContentType "application/json" -Body $jsonBody
     $status = [int]$resp.StatusCode
     return New-Result $Name $Role $Method $Path ($Expected -join "/") $status ($Expected -contains $status) ""
   } catch {
@@ -86,9 +87,17 @@ $hour = Get-Random -Minimum 7 -Maximum 21
 $startTime = "{0:D2}:00" -f $hour
 $endTime = "{0:D2}:00" -f ($hour + 1)
 
-$hold = Invoke-RestMethod -Uri "$BaseUrl/bookings/hold" -Method Post -Headers @{ Authorization = "Bearer $customerToken"; 'Idempotency-Key' = "qa-hold-$guid" } -ContentType "application/json" -Body (@{ courtId = $courtId; date = $date; startTime = $startTime; endTime = $endTime } | ConvertTo-Json)
+$holdBody = @{
+  courtId = $courtId
+  date = $date
+  segments = @(@{ startTime = $startTime; endTime = $endTime })
+  startTime = $startTime
+  endTime = $endTime
+} | ConvertTo-Json -Depth 5
+$hold = Invoke-RestMethod -Uri "$BaseUrl/bookings/hold" -Method Post -Headers @{ Authorization = "Bearer $customerToken"; 'Idempotency-Key' = "qa-hold-$guid" } -ContentType "application/json" -Body $holdBody
 $booking = Invoke-RestMethod -Uri "$BaseUrl/bookings" -Method Post -Headers @{ Authorization = "Bearer $customerToken" } -ContentType "application/json" -Body (@{ bookingId = $hold.booking.id } | ConvertTo-Json)
 $bookingId = $booking.id
+Invoke-RestMethod -Uri "$BaseUrl/bookings/$bookingId/confirm-payment" -Method Post -Headers @{ Authorization = "Bearer $staffToken" } | Out-Null
 
 Write-Host "[4/5] Run endpoint access matrix"
 $results = @()

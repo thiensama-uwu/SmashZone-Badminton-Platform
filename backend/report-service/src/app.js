@@ -8,7 +8,7 @@ const service = new ReportService({ config });
 const app = createServiceApp({
   serviceName: config.serviceName,
   registerRoutes(expressApp) {
-    expressApp.use(createReportRouter(service));
+    expressApp.use(createReportRouter(service, config));
   },
 });
 

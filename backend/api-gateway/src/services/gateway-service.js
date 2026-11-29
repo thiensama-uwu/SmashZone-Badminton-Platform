@@ -81,6 +81,7 @@ function createGatewayService(config) {
     { method: "POST", pattern: /^\/payments\/refunds\/.+\/mark-transferred$/ },
     { method: "GET", pattern: /^\/reminders\// },
     { method: "POST", pattern: /^\/reminders\// },
+    { method: "GET", pattern: /^\/reports\// },
   ];
 
   const validators = [
