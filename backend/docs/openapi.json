@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Project CNM Badminton Booking API",
-    "version": "1.0.0",
-    "description": "Reduced-scope coursework backend. Core APIs are implemented; advanced production patterns remain documentation-only."
+    "version": "2.0.0-wallet",
+    "description": "SmashZone demo: 30-minute slots, wallet payments, 500000 VND initial grant, asynchronous booking confirmation and refunds."
   },
   "servers": [
     {
@@ -90,13 +90,21 @@
           },
           "status": {
             "type": "string",
-            "enum": ["ACTIVE", "INACTIVE", "BANNED"]
+            "enum": [
+              "ACTIVE",
+              "INACTIVE",
+              "BANNED"
+            ]
           },
           "roles": {
             "type": "array",
             "items": {
               "type": "string",
-              "enum": ["customer", "staff", "admin"]
+              "enum": [
+                "customer",
+                "staff",
+                "admin"
+              ]
             }
           },
           "createdAt": {
@@ -163,10 +171,32 @@
           },
           "status": {
             "type": "string",
-            "enum": ["ACTIVE", "INACTIVE", "MAINTENANCE"]
+            "enum": [
+              "ACTIVE",
+              "INACTIVE",
+              "MAINTENANCE"
+            ]
           },
           "description": {
             "type": "string",
+            "nullable": true
+          },
+          "address": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Trimmed, non-blank address selected together with the map point.",
+            "nullable": true
+          },
+          "latitude": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90,
+            "nullable": true
+          },
+          "longitude": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180,
             "nullable": true
           }
         }
@@ -200,12 +230,27 @@
           },
           "status": {
             "type": "string",
-            "enum": ["PENDING_HOLD", "PENDING_PAYMENT", "CONFIRMED", "CANCELLED", "EXPIRED", "CHECKED_IN", "COMPLETED", "REFUND_PENDING", "REFUNDED"],
+            "enum": [
+              "PENDING_HOLD",
+              "PENDING_PAYMENT",
+              "CONFIRMED",
+              "CANCELLED",
+              "EXPIRED",
+              "CHECKED_IN",
+              "COMPLETED",
+              "REFUND_PENDING",
+              "REFUNDED"
+            ],
             "example": "PENDING_HOLD"
           },
           "origin": {
             "type": "string",
-            "enum": ["web", "app", "walk_in", "phone"]
+            "enum": [
+              "web",
+              "app",
+              "walk_in",
+              "phone"
+            ]
           },
           "totalAmount": {
             "type": "integer"
@@ -223,6 +268,28 @@
           },
           "version": {
             "type": "integer"
+          },
+          "segments": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 48,
+            "items": {
+              "type": "object",
+              "required": [
+                "startTime",
+                "endTime"
+              ],
+              "properties": {
+                "startTime": {
+                  "type": "string",
+                  "example": "10:00"
+                },
+                "endTime": {
+                  "type": "string",
+                  "example": "10:30"
+                }
+              }
+            }
           }
         }
       },
@@ -243,13 +310,20 @@
           },
           "type": {
             "type": "string",
-            "enum": ["booking", "deposit", "refund"],
-            "example": "booking"
+            "enum": [
+              "booking",
+              "reschedule"
+            ]
           },
           "status": {
             "type": "string",
-            "enum": ["PENDING", "COMPLETED", "FAILED", "REFUNDED"],
-            "example": "PENDING"
+            "enum": [
+              "PENDING",
+              "COMPLETED",
+              "FAILED",
+              "PARTIALLY_REFUNDED",
+              "REFUNDED"
+            ]
           },
           "providerReference": {
             "type": "string"
@@ -264,6 +338,14 @@
           "expiresAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "operationId": {
+            "type": "string"
+          },
+          "paidAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
           }
         }
       },
@@ -325,6 +407,24 @@
                 "type": "integer"
               }
             }
+          }
+        }
+      },
+      "Wallet": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string",
+            "nullable": true
+          },
+          "balance": {
+            "type": "integer"
+          },
+          "version": {
+            "type": "integer"
           }
         }
       }
@@ -761,9 +861,10 @@
               "schema": {
                 "type": "object",
                 "required": [
-                  "branchId",
                   "name",
-                  "surface"
+                  "address",
+                  "latitude",
+                  "longitude"
                 ],
                 "properties": {
                   "branchId": {
@@ -777,6 +878,37 @@
                   },
                   "description": {
                     "type": "string"
+                  },
+                  "address": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Trimmed, non-blank address selected together with the map point."
+                  },
+                  "latitude": {
+                    "type": "number",
+                    "minimum": -90,
+                    "maximum": 90
+                  },
+                  "longitude": {
+                    "type": "number",
+                    "minimum": -180,
+                    "maximum": 180
+                  },
+                  "imageUrl": {
+                    "type": "string",
+                    "description": "HTTP(S), data:image, /api/uploads/, or a static image filename under /courts/ (e.g. /courts/default-court.svg)."
+                  },
+                  "additionalImages": {
+                    "type": "array",
+                    "maxItems": 5,
+                    "items": {
+                      "type": "string",
+                      "description": "HTTP(S), data:image, /api/uploads/, or a static image filename under /courts/ (e.g. /courts/default-court.svg)."
+                    }
+                  },
+                  "defaultPrice": {
+                    "type": "integer",
+                    "minimum": 1
                   }
                 }
               }
@@ -786,8 +918,12 @@
         "responses": {
           "201": {
             "description": "Court created"
+          },
+          "400": {
+            "description": "Invalid image URL, missing/invalid location, or an incomplete location update."
           }
-        }
+        },
+        "description": "Admin only. Address and both coordinates are mandatory. Select an address result or map point in the editor; typing a new address clears the previous coordinates."
       }
     },
     "/courts/{id}": {
@@ -857,6 +993,39 @@
                   },
                   "description": {
                     "type": "string"
+                  },
+                  "address": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Trimmed, non-blank address selected together with the map point."
+                  },
+                  "latitude": {
+                    "type": "number",
+                    "minimum": -90,
+                    "maximum": 90
+                  },
+                  "longitude": {
+                    "type": "number",
+                    "minimum": -180,
+                    "maximum": 180
+                  },
+                  "imageUrl": {
+                    "type": "string",
+                    "description": "HTTP(S), data:image, /api/uploads/, or a static image filename under /courts/ (e.g. /courts/default-court.svg).",
+                    "nullable": true
+                  },
+                  "additionalImages": {
+                    "type": "array",
+                    "maxItems": 5,
+                    "items": {
+                      "type": "string",
+                      "description": "HTTP(S), data:image, /api/uploads/, or a static image filename under /courts/ (e.g. /courts/default-court.svg)."
+                    }
+                  },
+                  "defaultPrice": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100000000
                   }
                 }
               }
@@ -866,8 +1035,12 @@
         "responses": {
           "200": {
             "description": "Court updated"
+          },
+          "400": {
+            "description": "Invalid image URL, missing/invalid location, or an incomplete location update."
           }
-        }
+        },
+        "description": "Admin only. If address, latitude or longitude is supplied, all three must be supplied together and must be non-null. Metadata-only patches remain supported."
       }
     },
     "/courts/availability": {
@@ -1023,10 +1196,7 @@
     },
     "/bookings/hold": {
       "post": {
-        "tags": [
-          "Bookings"
-        ],
-        "summary": "Hold a slot for five minutes",
+        "summary": "Hold one or more disjoint 30-minute segments",
         "security": [
           {
             "bearerAuth": []
@@ -1037,7 +1207,8 @@
             "name": "Idempotency-Key",
             "in": "header",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 200
             }
           }
         ],
@@ -1047,70 +1218,64 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": [
-                  "courtId",
-                  "date",
-                  "startTime",
-                  "endTime"
-                ],
                 "properties": {
                   "courtId": {
                     "type": "string"
                   },
                   "date": {
                     "type": "string",
-                    "example": "2026-03-30"
+                    "format": "date"
                   },
-                  "startTime": {
-                    "type": "string",
-                    "example": "18:00"
-                  },
-                  "endTime": {
-                    "type": "string",
-                    "example": "19:00"
-                  },
-                  "origin": {
-                    "type": "string",
-                    "example": "customer_app"
-                  },
-                  "paymentScenario": {
-                    "type": "object",
-                    "properties": {
-                      "providerStatus": {
-                        "type": "string",
-                        "enum": [
-                          "success",
-                          "failed"
-                        ]
-                      },
-                      "autoWebhook": {
-                        "type": "boolean"
+                  "segments": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 48,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "startTime",
+                        "endTime"
+                      ],
+                      "properties": {
+                        "startTime": {
+                          "type": "string",
+                          "example": "10:00"
+                        },
+                        "endTime": {
+                          "type": "string",
+                          "example": "10:30"
+                        }
                       }
                     }
                   }
-                }
+                },
+                "required": [
+                  "courtId",
+                  "date",
+                  "segments"
+                ]
               }
             }
           }
         },
         "responses": {
           "201": {
-            "description": "Slot held",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "booking": {
-                      "$ref": "#/components/schemas/Booking"
-                    },
-                    "reservation": {
-                      "type": "object"
-                    }
-                  }
-                }
-              }
-            }
+            "description": "Atomic hold with deadline; default TTL 10 minutes."
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Insufficient role or ownership"
+          },
+          "409": {
+            "description": "State, availability or idempotency conflict"
+          },
+          "503": {
+            "description": "Service temporarily unavailable"
           }
         }
       }
@@ -1221,10 +1386,7 @@
     },
     "/bookings/{id}/cancel": {
       "post": {
-        "tags": [
-          "Bookings"
-        ],
-        "summary": "Cancel a booking",
+        "summary": "Cancel and request refund to wallet according to stored policy",
         "security": [
           {
             "bearerAuth": []
@@ -1238,10 +1400,18 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
           }
         ],
         "requestBody": {
-          "required": false,
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
@@ -1257,17 +1427,29 @@
         },
         "responses": {
           "200": {
-            "description": "Booking cancelled"
+            "description": "Successful response"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Insufficient role or ownership"
+          },
+          "409": {
+            "description": "State, availability or idempotency conflict"
+          },
+          "503": {
+            "description": "Service temporarily unavailable"
           }
         }
       }
     },
     "/bookings/{id}/reschedule": {
       "post": {
-        "tags": [
-          "Bookings"
-        ],
-        "summary": "Reschedule an existing booking",
+        "summary": "Preserve old reservation until swap; charge/refund the difference",
         "security": [
           {
             "bearerAuth": []
@@ -1281,6 +1463,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
           }
         ],
         "requestBody": {
@@ -1289,48 +1479,64 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": [
-                  "courtId",
-                  "date",
-                  "startTime",
-                  "endTime"
-                ],
                 "properties": {
                   "courtId": {
                     "type": "string"
                   },
                   "date": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date"
                   },
-                  "startTime": {
-                    "type": "string"
-                  },
-                  "endTime": {
-                    "type": "string"
-                  },
-                  "paymentScenario": {
-                    "type": "object",
-                    "properties": {
-                      "providerStatus": {
-                        "type": "string",
-                        "enum": [
-                          "success",
-                          "failed"
-                        ]
-                      },
-                      "autoWebhook": {
-                        "type": "boolean"
+                  "segments": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 48,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "startTime",
+                        "endTime"
+                      ],
+                      "properties": {
+                        "startTime": {
+                          "type": "string",
+                          "example": "10:00"
+                        },
+                        "endTime": {
+                          "type": "string",
+                          "example": "10:30"
+                        }
                       }
                     }
                   }
-                }
+                },
+                "required": [
+                  "courtId",
+                  "date",
+                  "segments"
+                ]
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Reschedule requested or completed"
+            "description": "Successful response"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Insufficient role or ownership"
+          },
+          "409": {
+            "description": "State, availability or idempotency conflict"
+          },
+          "503": {
+            "description": "Service temporarily unavailable"
           }
         }
       }
@@ -1359,81 +1565,6 @@
         "responses": {
           "200": {
             "description": "Checked in"
-          }
-        }
-      }
-    },
-    "/payments": {
-      "post": {
-        "tags": [
-          "Payments"
-        ],
-        "summary": "Create payment order",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "bookingId",
-                  "totalAmount"
-                ],
-                "properties": {
-                  "bookingId": {
-                    "type": "string"
-                  },
-                  "totalAmount": {
-                    "type": "integer"
-                  },
-                  "type": {
-                    "type": "string",
-                    "example": "booking"
-                  },
-                  "paymentScenario": {
-                    "type": "object",
-                    "properties": {
-                      "providerStatus": {
-                        "type": "string",
-                        "enum": [
-                          "success",
-                          "failed"
-                        ]
-                      },
-                      "autoWebhook": {
-                        "type": "boolean"
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Payment order created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Payment"
-                }
-              }
-            }
           }
         }
       }
@@ -1469,151 +1600,6 @@
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "/payments/{id}/refund": {
-      "post": {
-        "tags": [
-          "Payments"
-        ],
-        "summary": "Create refund for a payment",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "amount"
-                ],
-                "properties": {
-                  "amount": {
-                    "type": "integer"
-                  },
-                  "reason": {
-                    "type": "string"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Refund created"
-          }
-        }
-      }
-    },
-    "/payments/webhook/mock/sign": {
-      "post": {
-        "tags": [
-          "Payments"
-        ],
-        "summary": "Generate a valid mock webhook signature",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "paymentId",
-                  "status",
-                  "providerTransactionId"
-                ],
-                "properties": {
-                  "paymentId": {
-                    "type": "string"
-                  },
-                  "status": {
-                    "type": "string",
-                    "enum": [
-                      "success",
-                      "failed"
-                    ]
-                  },
-                  "providerTransactionId": {
-                    "type": "string"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Signature generated"
-          }
-        }
-      }
-    },
-    "/payments/webhook/mock": {
-      "post": {
-        "tags": [
-          "Payments"
-        ],
-        "summary": "Mock payment provider webhook",
-        "parameters": [
-          {
-            "name": "x-mock-signature",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "paymentId",
-                  "status",
-                  "providerTransactionId"
-                ],
-                "properties": {
-                  "paymentId": {
-                    "type": "string"
-                  },
-                  "status": {
-                    "type": "string",
-                    "enum": [
-                      "success",
-                      "failed"
-                    ]
-                  },
-                  "providerTransactionId": {
-                    "type": "string"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Webhook accepted"
           }
         }
       }
@@ -1733,10 +1719,113 @@
     },
     "/reports/summary": {
       "get": {
-        "tags": [
-          "Reports"
+        "summary": "Read summary from Report database only",
+        "security": [
+          {
+            "bearerAuth": []
+          }
         ],
-        "summary": "Get summary report (bookings, revenue, occupancy)",
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Insufficient role or ownership"
+          },
+          "409": {
+            "description": "State, availability or idempotency conflict"
+          },
+          "503": {
+            "description": "Service temporarily unavailable"
+          }
+        }
+      }
+    },
+    "/bookings/suggestions": {
+      "post": {
+        "summary": "Up to 3 nearby-time alternatives and 3 same-time alternatives over the next 7 days",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "courtId": {
+                    "type": "string"
+                  },
+                  "date": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "segments": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 48,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "startTime",
+                        "endTime"
+                      ],
+                      "properties": {
+                        "startTime": {
+                          "type": "string",
+                          "example": "10:00"
+                        },
+                        "endTime": {
+                          "type": "string",
+                          "example": "10:30"
+                        }
+                      }
+                    }
+                  }
+                },
+                "required": [
+                  "courtId",
+                  "date",
+                  "segments"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Insufficient role or ownership"
+          },
+          "409": {
+            "description": "State, availability or idempotency conflict"
+          },
+          "503": {
+            "description": "Service temporarily unavailable"
+          }
+        }
+      }
+    },
+    "/bookings/{id}/reschedule/cancel": {
+      "post": {
+        "summary": "Cancel pending schedule change and retain the original reservation",
         "security": [
           {
             "bearerAuth": []
@@ -1744,25 +1833,1110 @@
         ],
         "parameters": [
           {
-            "name": "from",
-            "in": "query",
+            "name": "id",
+            "in": "path",
+            "required": true,
             "schema": {
-              "type": "string",
-              "format": "date"
-            }
-          },
-          {
-            "name": "to",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "format": "date"
+              "type": "string"
             }
           }
         ],
         "responses": {
           "200": {
-            "description": "Summary report"
+            "description": "Successful response"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Insufficient role or ownership"
+          },
+          "409": {
+            "description": "State, availability or idempotency conflict"
+          },
+          "503": {
+            "description": "Service temporarily unavailable"
+          }
+        }
+      }
+    },
+    "/bookings/{id}/complete": {
+      "post": {
+        "summary": "Staff/admin completes a checked-in booking",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Insufficient role or ownership"
+          },
+          "409": {
+            "description": "State, availability or idempotency conflict"
+          },
+          "503": {
+            "description": "Service temporarily unavailable"
+          }
+        }
+      }
+    },
+    "/bookings/{id}/confirm-payment": {
+      "post": {
+        "summary": "Staff/admin charges the payer wallet for an existing booking",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Insufficient role or ownership"
+          },
+          "409": {
+            "description": "State, availability or idempotency conflict"
+          },
+          "503": {
+            "description": "Service temporarily unavailable"
+          }
+        }
+      }
+    },
+    "/bookings/{id}/no-show": {
+      "post": {
+        "summary": "Staff/admin marks confirmed booking as no-show and releases its reservation",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Insufficient role or ownership"
+          },
+          "409": {
+            "description": "State, availability or idempotency conflict"
+          },
+          "503": {
+            "description": "Service temporarily unavailable"
+          }
+        }
+      }
+    },
+    "/bookings/staff-create": {
+      "post": {
+        "summary": "Staff/admin creates a booking, optionally paying from the account wallet",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "courtId": {
+                    "type": "string"
+                  },
+                  "date": {
+                    "type": "string"
+                  },
+                  "selectedSlots": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 48
+                  },
+                  "startTime": {
+                    "type": "string"
+                  },
+                  "endTime": {
+                    "type": "string"
+                  },
+                  "customerName": {
+                    "type": "string"
+                  },
+                  "customerPhone": {
+                    "type": "string"
+                  },
+                  "billStatus": {
+                    "type": "string",
+                    "enum": [
+                      "pending",
+                      "paid"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful response"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Insufficient role or ownership"
+          },
+          "409": {
+            "description": "State, availability or idempotency conflict"
+          },
+          "503": {
+            "description": "Service temporarily unavailable"
+          }
+        }
+      }
+    },
+    "/courts/quote": {
+      "post": {
+        "summary": "Server-authoritative quote by 30-minute units",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "courtId": {
+                    "type": "string"
+                  },
+                  "date": {
+                    "type": "string"
+                  },
+                  "segments": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 48,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "startTime",
+                        "endTime"
+                      ],
+                      "properties": {
+                        "startTime": {
+                          "type": "string",
+                          "example": "10:00"
+                        },
+                        "endTime": {
+                          "type": "string",
+                          "example": "10:30"
+                        }
+                      }
+                    }
+                  }
+                },
+                "required": [
+                  "courtId",
+                  "date",
+                  "segments"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Insufficient role or ownership"
+          },
+          "409": {
+            "description": "State, availability or idempotency conflict"
+          },
+          "503": {
+            "description": "Service temporarily unavailable"
+          }
+        }
+      }
+    },
+    "/wallet/me": {
+      "get": {
+        "summary": "Current wallet; initial 500000 VND granted once",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Insufficient role or ownership"
+          },
+          "409": {
+            "description": "State, availability or idempotency conflict"
+          },
+          "503": {
+            "description": "Service temporarily unavailable"
+          }
+        }
+      }
+    },
+    "/wallet/history": {
+      "get": {
+        "summary": "Current user ledger",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Insufficient role or ownership"
+          },
+          "409": {
+            "description": "State, availability or idempotency conflict"
+          },
+          "503": {
+            "description": "Service temporarily unavailable"
+          }
+        }
+      }
+    },
+    "/wallet/system": {
+      "get": {
+        "summary": "Admin/staff shared recipient balance and ledger",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Insufficient role or ownership"
+          },
+          "409": {
+            "description": "State, availability or idempotency conflict"
+          },
+          "503": {
+            "description": "Service temporarily unavailable"
+          }
+        }
+      }
+    },
+    "/wallet/topups": {
+      "post": {
+        "summary": "Admin issues demo credit to a user; excluded from revenue",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "userId": {
+                    "type": "string"
+                  },
+                  "amount": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100000000
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "userId",
+                  "amount"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Insufficient role or ownership"
+          },
+          "409": {
+            "description": "State, availability or idempotency conflict"
+          },
+          "503": {
+            "description": "Service temporarily unavailable"
+          }
+        }
+      }
+    },
+    "/payments/by-booking/{bookingId}": {
+      "get": {
+        "summary": "Find an asynchronously created payment order",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "bookingId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "operationId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Insufficient role or ownership"
+          },
+          "409": {
+            "description": "State, availability or idempotency conflict"
+          },
+          "503": {
+            "description": "Service temporarily unavailable"
+          }
+        }
+      }
+    },
+    "/payments/{id}/pay": {
+      "post": {
+        "summary": "Atomically debit payer, credit shared wallet and emit payment.completed",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "402": {
+            "description": "Insufficient wallet balance; no debit made"
+          },
+          "403": {
+            "description": "Insufficient role or ownership"
+          },
+          "409": {
+            "description": "State, availability or idempotency conflict"
+          },
+          "503": {
+            "description": "Service temporarily unavailable"
+          }
+        }
+      }
+    },
+    "/payments/refunds": {
+      "get": {
+        "summary": "Admin/staff wallet refund history",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Insufficient role or ownership"
+          },
+          "409": {
+            "description": "State, availability or idempotency conflict"
+          },
+          "503": {
+            "description": "Service temporarily unavailable"
+          }
+        }
+      }
+    },
+    "/reports/revenue": {
+      "get": {
+        "summary": "Read revenue from Report database only",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Insufficient role or ownership"
+          },
+          "409": {
+            "description": "State, availability or idempotency conflict"
+          },
+          "503": {
+            "description": "Service temporarily unavailable"
+          }
+        }
+      }
+    },
+    "/reports/export": {
+      "get": {
+        "summary": "Read export from Report database only",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Insufficient role or ownership"
+          },
+          "409": {
+            "description": "State, availability or idempotency conflict"
+          },
+          "503": {
+            "description": "Service temporarily unavailable"
+          }
+        }
+      }
+    },
+    "/reports/rebuild": {
+      "post": {
+        "summary": "Admin rebuilds versioned projections from service snapshots",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Insufficient role or ownership"
+          },
+          "409": {
+            "description": "State, availability or idempotency conflict"
+          },
+          "503": {
+            "description": "Service temporarily unavailable"
+          }
+        }
+      }
+    },
+    "/reminders/status": {
+      "get": {
+        "summary": "Admin/staff status for Notification reminder job",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Insufficient role or ownership"
+          },
+          "409": {
+            "description": "State, availability or idempotency conflict"
+          },
+          "503": {
+            "description": "Service temporarily unavailable"
+          }
+        }
+      }
+    },
+    "/reminders/logs": {
+      "get": {
+        "summary": "Admin/staff logs for Notification reminder job",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Insufficient role or ownership"
+          },
+          "409": {
+            "description": "State, availability or idempotency conflict"
+          },
+          "503": {
+            "description": "Service temporarily unavailable"
+          }
+        }
+      }
+    },
+    "/reminders/trigger": {
+      "post": {
+        "summary": "Admin/staff runs reminder sweep",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "leadHours": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 24
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Insufficient role or ownership"
+          },
+          "409": {
+            "description": "State, availability or idempotency conflict"
+          },
+          "503": {
+            "description": "Service temporarily unavailable"
+          }
+        }
+      }
+    },
+    "/bookings/alternatives": {
+      "post": {
+        "summary": "Search selected independent alternative groups with three results per server page",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Read-only. otherCourts keeps original date/time and applies a straight-line radius around the original court; otherDays keeps court/time over following days; sameDay shifts the pattern inside the allowed window. Groups combine as OR. Availability is checked again on hold.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "courtId",
+                  "date",
+                  "segments",
+                  "groups"
+                ],
+                "properties": {
+                  "courtId": {
+                    "type": "string"
+                  },
+                  "date": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "segments": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 48,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "startTime",
+                        "endTime"
+                      ],
+                      "properties": {
+                        "startTime": {
+                          "type": "string",
+                          "example": "19:00"
+                        },
+                        "endTime": {
+                          "type": "string",
+                          "example": "20:00"
+                        }
+                      }
+                    }
+                  },
+                  "groups": {
+                    "type": "array",
+                    "uniqueItems": true,
+                    "minItems": 1,
+                    "maxItems": 3,
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "otherCourts",
+                        "otherDays",
+                        "sameDay"
+                      ]
+                    }
+                  },
+                  "radiusKm": {
+                    "type": "integer",
+                    "enum": [
+                      2,
+                      5,
+                      10
+                    ],
+                    "default": 5
+                  },
+                  "days": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 7,
+                    "default": 7
+                  },
+                  "timeWindow": {
+                    "type": "object",
+                    "required": [
+                      "startTime",
+                      "endTime"
+                    ],
+                    "properties": {
+                      "startTime": {
+                        "type": "string",
+                        "example": "19:00"
+                      },
+                      "endTime": {
+                        "type": "string",
+                        "example": "20:00"
+                      }
+                    }
+                  },
+                  "page": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100,
+                    "default": 1
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Selected groups only. Each contains items (max 3), page, pageSize=3, hasMore. Options include courtId, courtName, address, date, segments, total price; otherCourts also includes distanceKm. warnings reports missing origin coordinates."
+          },
+          "400": {
+            "description": "Invalid search or no selected group"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "409": {
+            "description": "Origin court is inactive"
+          },
+          "503": {
+            "description": "Dependency unavailable; do not treat failure as empty availability"
+          }
+        }
+      }
+    },
+    "/courts/location/search": {
+      "get": {
+        "tags": [
+          "Courts"
+        ],
+        "summary": "Search addresses in Vietnam (admin)",
+        "description": "User-triggered geocoding proxy with caching, serialized upstream requests and a bounded queue. Reverse lookup preserves the exact selected coordinates.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "query",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 300
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Location results; an empty list means no address was found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "maxItems": 5,
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "address",
+                          "latitude",
+                          "longitude"
+                        ],
+                        "properties": {
+                          "address": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "Trimmed, non-blank address selected together with the map point."
+                          },
+                          "latitude": {
+                            "type": "number",
+                            "minimum": -90,
+                            "maximum": 90
+                          },
+                          "longitude": {
+                            "type": "number",
+                            "minimum": -180,
+                            "maximum": 180
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Admin role required"
+          },
+          "429": {
+            "description": "GEOCODER_BUSY: retry later"
+          },
+          "503": {
+            "description": "GEOCODING_UNAVAILABLE: location must be selected again before saving"
+          }
+        }
+      }
+    },
+    "/courts/location/reverse": {
+      "get": {
+        "tags": [
+          "Courts"
+        ],
+        "summary": "Resolve an address for the selected map point (admin)",
+        "description": "User-triggered geocoding proxy with caching, serialized upstream requests and a bounded queue. Reverse lookup preserves the exact selected coordinates.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "latitude",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "minimum": -90,
+              "maximum": 90
+            }
+          },
+          {
+            "name": "longitude",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "minimum": -180,
+              "maximum": 180
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Location results; an empty list means no address was found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "maxItems": 5,
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "address",
+                          "latitude",
+                          "longitude"
+                        ],
+                        "properties": {
+                          "address": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "Trimmed, non-blank address selected together with the map point."
+                          },
+                          "latitude": {
+                            "type": "number",
+                            "minimum": -90,
+                            "maximum": 90
+                          },
+                          "longitude": {
+                            "type": "number",
+                            "minimum": -180,
+                            "maximum": 180
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Admin role required"
+          },
+          "429": {
+            "description": "GEOCODER_BUSY: retry later"
+          },
+          "503": {
+            "description": "GEOCODING_UNAVAILABLE: location must be selected again before saving"
           }
         }
       }

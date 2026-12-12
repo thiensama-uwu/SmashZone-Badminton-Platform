@@ -1,14 +1,21 @@
-﻿import { NavLink, Outlet, Link, useNavigate } from 'react-router-dom';
-import { CalendarDays, History, UserCircle, LogOut } from 'lucide-react';
-import { useAuth } from '../contexts/useAuth';
-import NotificationBell from '../components/shared/NotificationBell';
-import UserMenu from '../components/shared/UserMenu';
-import ThemeToggle from '../components/shared/ThemeToggle';
+﻿import { NavLink, Outlet, Link, useNavigate } from "react-router-dom";
+import {
+  CalendarDays,
+  History,
+  UserCircle,
+  LogOut,
+  Wallet,
+} from "lucide-react";
+import { useAuth } from "../contexts/useAuth";
+import NotificationBell from "../components/shared/NotificationBell";
+import UserMenu from "../components/shared/UserMenu";
+import ThemeToggle from "../components/shared/ThemeToggle";
 
 const sidebarLinks = [
-  { to: '/customer/booking', icon: CalendarDays, label: 'Đặt sân' },
-  { to: '/customer/history', icon: History, label: 'Lịch sử đặt sân' },
-  { to: '/customer/profile', icon: UserCircle, label: 'Hồ sơ cá nhân' },
+  { to: "/customer/booking", icon: CalendarDays, label: "Đặt sân" },
+  { to: "/customer/history", icon: History, label: "Lịch sử đặt sân" },
+  { to: "/customer/wallet", icon: Wallet, label: "Số dư và giao dịch" },
+  { to: "/customer/profile", icon: UserCircle, label: "Hồ sơ cá nhân" },
 ];
 
 export default function CustomerLayout() {
@@ -16,11 +23,15 @@ export default function CustomerLayout() {
   const navigate = useNavigate();
 
   const handleLogout = async () => {
-    try { await logout(); } catch { /* token already cleared */ }
-    navigate('/auth/login', { replace: true });
+    try {
+      await logout();
+    } catch {
+      /* token already cleared */
+    }
+    navigate("/auth/login", { replace: true });
   };
 
-  const displayName = user?.fullName || user?.full_name || 'Người dùng';
+  const displayName = user?.fullName || user?.full_name || "Người dùng";
   const initial = displayName.charAt(0).toUpperCase();
 
   return (
@@ -29,7 +40,11 @@ export default function CustomerLayout() {
       <header className="md:hidden sticky top-0 z-50 bg-canvas/95 backdrop-blur-md border-b border-hairline px-4 py-3 flex items-center justify-between">
         <Link to="/" className="flex items-center gap-2">
           <div className="h-9 w-9 rounded-xl bg-surface-soft border border-hairline flex items-center justify-center overflow-hidden">
-            <img src="/logo.png" alt="SmashZone Logo" className="h-7 w-7 object-contain" />
+            <img
+              src="/logo.png"
+              alt="SmashZone Logo"
+              className="h-7 w-7 object-contain"
+            />
           </div>
           <span className="text-lg font-bold text-primary">
             Smash<span className="text-ink">Zone</span>
@@ -49,13 +64,19 @@ export default function CustomerLayout() {
           <div className="hidden md:block pb-6 border-b border-hairline">
             <Link to="/" className="flex items-center gap-3 group">
               <div className="h-10 w-10 rounded-xl bg-surface-soft border border-hairline flex items-center justify-center overflow-hidden transition-transform group-hover:scale-105">
-                <img src="/logo.png" alt="SmashZone Logo" className="h-8 w-8 object-contain" />
+                <img
+                  src="/logo.png"
+                  alt="SmashZone Logo"
+                  className="h-8 w-8 object-contain"
+                />
               </div>
               <div>
                 <span className="text-xl font-bold text-primary tracking-tight block leading-none">
                   Smash<span className="text-ink">Zone</span>
                 </span>
-                <span className="text-[11px] text-muted tracking-wide block mt-1">Cổng khách hàng</span>
+                <span className="text-[11px] text-muted tracking-wide block mt-1">
+                  Cổng khách hàng
+                </span>
               </div>
             </Link>
           </div>
@@ -63,14 +84,20 @@ export default function CustomerLayout() {
           {/* User Card */}
           <div className="flex items-center gap-3 p-3.5 my-4 rounded-xl bg-surface-soft border border-hairline-soft">
             {user?.avatarUrl ? (
-              <img src={user.avatarUrl} alt={displayName} className="h-11 w-11 rounded-full object-cover shrink-0" />
+              <img
+                src={user.avatarUrl}
+                alt={displayName}
+                className="h-11 w-11 rounded-full object-cover shrink-0"
+              />
             ) : (
               <div className="h-11 w-11 rounded-full bg-primary flex items-center justify-center text-white text-base font-bold shrink-0">
                 {initial}
               </div>
             )}
             <div className="min-w-0 flex-1">
-              <p className="font-semibold text-sm text-ink truncate">{displayName}</p>
+              <p className="font-semibold text-sm text-ink truncate">
+                {displayName}
+              </p>
               <span className="inline-block text-[11px] text-primary font-medium mt-0.5">
                 Thành viên
               </span>
@@ -89,8 +116,8 @@ export default function CustomerLayout() {
                 className={({ isActive }) =>
                   `flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-all ${
                     isActive
-                      ? 'text-primary bg-primary-fixed/40 font-semibold'
-                      : 'text-body hover:text-ink hover:bg-surface-soft'
+                      ? "text-primary bg-primary-fixed/40 font-semibold"
+                      : "text-body hover:text-ink hover:bg-surface-soft"
                   }`
                 }
               >
@@ -128,5 +155,3 @@ export default function CustomerLayout() {
     </div>
   );
 }
-
-

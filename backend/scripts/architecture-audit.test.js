@@ -4,17 +4,62 @@ const path = require("node:path");
 const test = require("node:test");
 
 const SERVICE_OWNED_MODELS = {
-  "auth-service": new Set(["role", "authUser", "userRole", "refreshSession", "passwordResetOtp"]),
-  "user-service": new Set(["userProfile", "profileAuditLog"]),
-  "court-service": new Set(["court", "courtSlotTemplate", "priceSchedule", "policy", "courtOutboxEvent"]),
-  "booking-service": new Set(["booking", "bookingHistory", "slotReservation", "bookingOutboxEvent"]),
-  "payment-service": new Set(["payment", "refund", "paymentTransaction", "paymentOutboxEvent", "paymentWebhookLog"]),
-  "notification-service": new Set(["notification", "pushSubscription", "deliveryAttempt"]),
-  "reminder-service": new Set(["reminderLog"]),
-  "report-service": new Set(),
+  "auth-service": new Set([
+    "role",
+    "authUser",
+    "userRole",
+    "refreshSession",
+    "passwordResetOtp",
+    "authOutboxEvent",
+  ]),
+  "user-service": new Set([
+    "userProfile",
+    "profileAuditLog",
+    "userOutboxEvent",
+  ]),
+  "court-service": new Set([
+    "court",
+    "courtSlotTemplate",
+    "priceSchedule",
+    "policy",
+    "courtOutboxEvent",
+  ]),
+  "booking-service": new Set([
+    "booking",
+    "bookingHistory",
+    "slotReservation",
+    "bookingOutboxEvent",
+  ]),
+  "payment-service": new Set([
+    "payment",
+    "refund",
+    "paymentTransaction",
+    "paymentOutboxEvent",
+    "paymentWebhookLog",
+    "wallet",
+    "walletTransfer",
+  ]),
+  "notification-service": new Set([
+    "notification",
+    "pushSubscription",
+    "deliveryAttempt",
+    "notificationOutboxEvent",
+    "reminderLog",
+  ]),
+  "report-service": new Set(["projection", "reportOutboxEvent"]),
 };
 
-const PRISMA_SPECIAL_PROPS = new Set(["$transaction", "$executeRawUnsafe", "$queryRawUnsafe", "$connect", "$disconnect"]);
+for (const models of Object.values(SERVICE_OWNED_MODELS)) {
+  models.add("messageInbox");
+  models.add("idempotencyRecord");
+}
+const PRISMA_SPECIAL_PROPS = new Set([
+  "$transaction",
+  "$executeRawUnsafe",
+  "$queryRawUnsafe",
+  "$connect",
+  "$disconnect",
+]);
 
 function listJsFiles(dir) {
   const results = [];
@@ -23,7 +68,11 @@ function listJsFiles(dir) {
     if (entry.isDirectory()) {
       if (entry.name === "generated") continue;
       results.push(...listJsFiles(full));
-    } else if (entry.isFile() && entry.name.endsWith(".js") && !entry.name.endsWith(".test.js")) {
+    } else if (
+      entry.isFile() &&
+      entry.name.endsWith(".js") &&
+      !entry.name.endsWith(".test.js")
+    ) {
       results.push(full);
     }
   }
@@ -33,13 +82,26 @@ function listJsFiles(dir) {
 test("every microservice has its own isolated Prisma client and respects DB boundaries", () => {
   const backendDir = path.resolve(__dirname, "..");
 
-  for (const [serviceName, allowedModels] of Object.entries(SERVICE_OWNED_MODELS)) {
+  for (const [serviceName, allowedModels] of Object.entries(
+    SERVICE_OWNED_MODELS,
+  )) {
     const srcDir = path.join(backendDir, serviceName, "src");
-    assert.ok(fs.existsSync(srcDir), `Expected src directory for ${serviceName}`);
+    assert.ok(
+      fs.existsSync(srcDir),
+      `Expected src directory for ${serviceName}`,
+    );
 
     if (allowedModels.size > 0) {
-      const schemaPath = path.join(backendDir, serviceName, "prisma", "schema.prisma");
-      assert.ok(fs.existsSync(schemaPath), `Expected dedicated Prisma schema for ${serviceName}`);
+      const schemaPath = path.join(
+        backendDir,
+        serviceName,
+        "prisma",
+        "schema.prisma",
+      );
+      assert.ok(
+        fs.existsSync(schemaPath),
+        `Expected dedicated Prisma schema for ${serviceName}`,
+      );
     }
 
     const files = listJsFiles(srcDir);
@@ -48,7 +110,7 @@ test("every microservice has its own isolated Prisma client and respects DB boun
       assert.equal(
         /shared\/(data\/prisma|generated\/prisma)/.test(content),
         false,
-        `${serviceName} (${path.relative(backendDir, file)}) must not import a shared Prisma client`
+        `${serviceName} (${path.relative(backendDir, file)}) must not import a shared Prisma client`,
       );
 
       const matches = content.matchAll(/\b(?:prisma|tx)\.([A-Za-z0-9_$]+)/g);
@@ -57,14 +119,16 @@ test("every microservice has its own isolated Prisma client and respects DB boun
         if (PRISMA_SPECIAL_PROPS.has(prop)) continue;
         assert.ok(
           allowedModels.has(prop),
-          `${serviceName} (${path.relative(backendDir, file)}) accessed forbidden Prisma model "${prop}"`
+          `${serviceName} (${path.relative(backendDir, file)}) accessed forbidden Prisma model "${prop}"`,
         );
       }
 
       assert.equal(
-        /\bfrom\s+(auth|user|court|booking|payment|notification|reminder)\./i.test(content),
+        /\bfrom\s+(auth|user|court|booking|payment|notification|reminder)\./i.test(
+          content,
+        ),
         false,
-        `${serviceName} (${path.relative(backendDir, file)}) contains raw cross-schema SQL`
+        `${serviceName} (${path.relative(backendDir, file)}) contains raw cross-schema SQL`,
       );
     }
   }

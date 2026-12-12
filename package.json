@@ -2,8 +2,14 @@
   "name": "project-cnm-backend",
   "private": true,
   "workspaces": [
-    "backend/*-service",
-    "backend/api-gateway"
+    "backend/api-gateway",
+    "backend/auth-service",
+    "backend/user-service",
+    "backend/court-service",
+    "backend/booking-service",
+    "backend/payment-service",
+    "backend/notification-service",
+    "backend/report-service"
   ],
   "scripts": {
     "install:all": "npm install --workspaces",
@@ -21,7 +27,6 @@
     "start:payment": "npm --workspace backend/payment-service run start",
     "start:notification": "npm --workspace backend/notification-service run start",
     "start:report": "npm --workspace backend/report-service run start",
-    "start:reminder": "npm --workspace backend/reminder-service run start",
     "dev:gateway": "npm --workspace backend/api-gateway run dev",
     "dev:auth": "npm --workspace backend/auth-service run dev",
     "dev:user": "npm --workspace backend/user-service run dev",
@@ -30,8 +35,17 @@
     "dev:payment": "npm --workspace backend/payment-service run dev",
     "dev:notification": "npm --workspace backend/notification-service run dev",
     "dev:report": "npm --workspace backend/report-service run dev",
-    "dev:reminder": "npm --workspace backend/reminder-service run dev",
-    "start:all": "powershell -ExecutionPolicy Bypass -File backend/scripts/start-all.ps1"
+    "start:all": "powershell -ExecutionPolicy Bypass -File backend/scripts/start-all.ps1",
+    "dev": "node scripts/dev.mjs",
+    "db:migrate": "node backend/scripts/prisma-all.js deploy",
+    "test:unit": "node --test backend/booking-service/src/domain/*.test.js backend/court-service/src/domain/*.test.js backend/api-gateway/src/services/composition-service.test.js backend/prisma/seed-guard.test.js backend/scripts/architecture-audit.test.js backend/shared/lib/service-discovery.test.js backend/booking-service/src/services/booking-conflict.test.js backend/booking-service/src/models/booking-schemas.test.js backend/payment-service/src/services/payment-service.test.js backend/payment-service/src/models/payment-schemas.test.js",
+    "test:integration": "node --env-file=.env backend/scripts/run-integration-tests.js",
+    "test:ui": "node --env-file=.env scripts/test-ui.mjs",
+    "test:api": "node --env-file=.env --test backend/scripts/wallet-api.test.js",
+    "test:broker": "node --env-file=.env --test backend/scripts/broker-recovery.test.js",
+    "test:migrations": "node --env-file=.env --test backend/scripts/migrations.test.js",
+    "test:replicas": "node --env-file=.env --test backend/scripts/replicas-api.test.js",
+    "test:confirmed": "node --test backend/scripts/confirmed-overlap-api.test.js"
   },
   "dependencies": {
     "@prisma/client": "^6.6.0",
@@ -40,7 +54,6 @@
     "cors": "^2.8.5",
     "debug": "^4.4.0",
     "express": "^4.21.2",
-    "ioredis": "^5.10.1",
     "jsonwebtoken": "^9.0.2",
     "morgan": "^1.10.0",
     "multer": "^2.0.2",

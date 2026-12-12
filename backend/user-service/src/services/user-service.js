@@ -37,15 +37,18 @@ class UserService {
   async adminCreateUser(input) {
     const existing = await this._authRequest(
       "GET",
-      `/internal/users/by-email?email=${encodeURIComponent(input.email)}`
+      `/internal/users/by-email?email=${encodeURIComponent(input.email)}`,
     );
-    if (existing?.user) throw new AppError(409, "EMAIL_TAKEN", "Email already exists");
+    if (existing?.user)
+      throw new AppError(409, "EMAIL_TAKEN", "Email already exists");
 
     const passwordHash = await hashPassword(input.password);
     const authUser = await this._authRequest("POST", "/internal/users", {
       email: input.email,
       passwordHash,
       roles: input.roles,
+      fullName: input.fullName,
+      phone: input.phone,
     });
 
     try {
@@ -59,9 +62,15 @@ class UserService {
       });
       return mergeUserProfile(authUser, profile);
     } catch (err) {
-      await this._authRequest("DELETE", `/internal/users/${authUser.id}`).catch(() => {});
+      await this._authRequest("DELETE", `/internal/users/${authUser.id}`).catch(
+        () => {},
+      );
       if (err?.code === "P2002" && err?.meta?.target?.includes("phone")) {
-        throw new AppError(409, "PHONE_TAKEN", "Số điện thoại này đã được sử dụng bởi tài khoản khác");
+        throw new AppError(
+          409,
+          "PHONE_TAKEN",
+          "Số điện thoại này đã được sử dụng bởi tài khoản khác",
+        );
       }
       throw err;
     }
@@ -84,7 +93,7 @@ class UserService {
   async getMe(userId) {
     const [profile, authUser] = await Promise.all([
       this.repository.findProfileByUserId(userId),
-      this._authRequest("GET", `/internal/users/${userId}`).catch(() => null),
+      this._authRequest("GET", `/internal/users/${userId}`),
     ]);
 
     if (!profile || !authUser) {
@@ -106,20 +115,36 @@ class UserService {
     }
 
     if (input.version && Number(input.version) !== profile.version) {
-      throw new AppError(409, "VERSION_CONFLICT", "Profile was updated by another request");
+      throw new AppError(
+        409,
+        "VERSION_CONFLICT",
+        "Profile was updated by another request",
+      );
     }
 
     try {
-      return await this.repository.updateProfile(userId, {
-        fullName: input.fullName ?? profile.fullName,
-        phone: input.phone ?? profile.phone,
-        gender: input.gender ?? profile.gender,
-        birthDate: input.birthDate ?? profile.birthDate,
-        avatarUrl: input.avatarUrl ?? profile.avatarUrl,
-      });
+      return await this.repository.updateProfile(
+        userId,
+        {
+          fullName: input.fullName ?? profile.fullName,
+          phone:
+            input.phone !== undefined
+              ? input.phone?.trim() || null
+              : profile.phone,
+          gender: input.gender ?? profile.gender,
+          birthDate:
+            input.birthDate !== undefined ? input.birthDate : profile.birthDate,
+          avatarUrl: input.avatarUrl ?? profile.avatarUrl,
+        },
+        input.version,
+      );
     } catch (err) {
       if (err?.code === "P2002" && err?.meta?.target?.includes("phone")) {
-        throw new AppError(409, "PHONE_TAKEN", "Số điện thoại này đã được sử dụng bởi tài khoản khác");
+        throw new AppError(
+          409,
+          "PHONE_TAKEN",
+          "Số điện thoại này đã được sử dụng bởi tài khoản khác",
+        );
       }
       throw err;
     }
@@ -131,13 +156,18 @@ class UserService {
     if (query.limit) params.set("limit", String(query.limit));
     if (query.search) params.set("search", String(query.search));
 
-    const authResult = await this._authRequest("GET", `/internal/users?${params.toString()}`);
+    const authResult = await this._authRequest(
+      "GET",
+      `/internal/users?${params.toString()}`,
+    );
     const userIds = (authResult.items || []).map((u) => u.id);
     const profiles = await this.repository.findProfilesByUserIds(userIds);
     const profileMap = new Map(profiles.map((p) => [p.userId, p]));
 
     return {
-      items: (authResult.items || []).map((u) => mergeUserProfile(u, profileMap.get(u.id))),
+      items: (authResult.items || []).map((u) =>
+        mergeUserProfile(u, profileMap.get(u.id)),
+      ),
       pagination: authResult.pagination,
     };
   }
@@ -158,9 +188,16 @@ class UserService {
     await this.getUser(userId);
 
     if (input.roles) {
-      await this._authRequest("PUT", `/internal/users/${userId}/roles`, { roles: input.roles });
+      await this._authRequest("PUT", `/internal/users/${userId}/roles`, {
+        roles: input.roles,
+      });
     }
-    if (input.fullName || input.phone || input.gender || input.birthDate !== undefined) {
+    if (
+      input.fullName ||
+      input.phone ||
+      input.gender ||
+      input.birthDate !== undefined
+    ) {
       const profile = await this.repository.findProfileByUserId(userId);
       if (profile) {
         try {
@@ -172,7 +209,11 @@ class UserService {
           });
         } catch (err) {
           if (err?.code === "P2002" && err?.meta?.target?.includes("phone")) {
-            throw new AppError(409, "PHONE_TAKEN", "Số điện thoại này đã được sử dụng bởi tài khoản khác");
+            throw new AppError(
+              409,
+              "PHONE_TAKEN",
+              "Số điện thoại này đã được sử dụng bởi tài khoản khác",
+            );
           }
           throw err;
         }
@@ -183,10 +224,14 @@ class UserService {
 
   async hardDeleteUser(userId) {
     await this.getUser(userId);
-    await requestJson("POST", `${this.config.bookingServiceUrl}/internal/bookings/anonymize-user`, {
-      headers: this._internalHeaders(),
-      body: { userId },
-    });
+    await requestJson(
+      "POST",
+      `${this.config.bookingServiceUrl}/internal/bookings/anonymize-user`,
+      {
+        headers: this._internalHeaders(),
+        body: { userId },
+      },
+    );
     await this.repository.deleteProfileByUserId(userId);
     await this._authRequest("DELETE", `/internal/users/${userId}`);
   }

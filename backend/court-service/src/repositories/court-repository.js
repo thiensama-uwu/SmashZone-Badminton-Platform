@@ -1,16 +1,20 @@
 const { prisma } = require("../data/prisma");
+const {
+  DbOutboxRepository,
+  enqueue,
+} = require("../../../shared/lib/db-messaging");
 
 const IMAGE_MARKER_PREFIX = "\n\n[[CB_IMAGES]]";
 
 function generateSlug(name) {
   return name
     .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9\s-]/g, '')
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9\s-]/g, "")
     .trim()
-    .replace(/\s+/g, '-')
-    .replace(/-+/g, '-');
+    .replace(/\s+/g, "-")
+    .replace(/-+/g, "-");
 }
 
 function splitDescriptionAndImages(description) {
@@ -22,7 +26,9 @@ function splitDescriptionAndImages(description) {
   const payload = raw.slice(idx + IMAGE_MARKER_PREFIX.length).trim();
   try {
     const parsed = JSON.parse(payload);
-    const additionalImages = Array.isArray(parsed) ? parsed.slice(0, 5).filter(Boolean) : [];
+    const additionalImages = Array.isArray(parsed)
+      ? parsed.slice(0, 5).filter(Boolean)
+      : [];
     return { description: text || null, additionalImages };
   } catch {
     return { description: raw || null, additionalImages: [] };
@@ -31,14 +37,18 @@ function splitDescriptionAndImages(description) {
 
 function mergeDescriptionAndImages(description, additionalImages) {
   const base = String(description || "").trim();
-  const images = Array.isArray(additionalImages) ? additionalImages.filter(Boolean).slice(0, 5) : [];
+  const images = Array.isArray(additionalImages)
+    ? additionalImages.filter(Boolean).slice(0, 5)
+    : [];
   if (images.length === 0) return base || null;
   return `${base}${IMAGE_MARKER_PREFIX}${JSON.stringify(images)}`;
 }
 
 function mapCourtOutput(court) {
   if (!court) return court;
-  const { description, additionalImages } = splitDescriptionAndImages(court.description);
+  const { description, additionalImages } = splitDescriptionAndImages(
+    court.description,
+  );
   return {
     ...court,
     description,
@@ -46,8 +56,40 @@ function mapCourtOutput(court) {
   };
 }
 
-class CourtRepository {
-  async listCourts({ page = 1, limit = 20, search = "", includeInactive = false, includeDeleted = false }) {
+class CourtRepository extends DbOutboxRepository {
+  constructor() {
+    super(prisma, "courtOutboxEvent");
+  }
+  async writeCourt(eventType, action) {
+    return prisma.$transaction(async (tx) => {
+      const result = await action(tx);
+      const courtId = result.courtId || result.id;
+      await tx.court.update({
+        where: { id: courtId },
+        data: { version: { increment: 1 } },
+      });
+      const court = await tx.court.findUnique({
+        where: { id: courtId },
+        include: { priceSchedules: true, policy: true },
+      });
+      await enqueue(
+        tx,
+        "courtOutboxEvent",
+        court.deletedAt ? "court.deleted" : eventType,
+        courtId,
+        { courtId, version: court.version, court: mapCourtOutput(court) },
+      );
+      return result.courtId ? result : mapCourtOutput(court);
+    });
+  }
+  async listCourts({
+    page = 1,
+    limit = 20,
+    search = "",
+    includeInactive = false,
+    includeDeleted = false,
+    sort = "oldest",
+  }) {
     const where = {
       ...(search ? { name: { contains: search, mode: "insensitive" } } : {}),
       ...(!includeInactive ? { status: "ACTIVE", deletedAt: null } : {}),
@@ -56,10 +98,16 @@ class CourtRepository {
     const [items, total] = await Promise.all([
       prisma.court.findMany({
         where,
-        include: { priceSchedules: true, policy: true },
+        include: { priceSchedules: true, policy: true, slotTemplates: true },
         skip: (page - 1) * limit,
         take: limit,
-        orderBy: { createdAt: "asc" },
+        orderBy:
+          sort === "name"
+            ? [{ name: "asc" }, { id: "asc" }]
+            : [
+                { createdAt: sort === "newest" ? "desc" : "asc" },
+                { id: "asc" },
+              ],
       }),
       prisma.court.count({ where }),
     ]);
@@ -97,64 +145,74 @@ class CourtRepository {
     return prisma.court.count({ where: { status: "ACTIVE", deletedAt: null } });
   }
 
+  async alternativeCatalog() {
+    return prisma.court.findMany({
+      where: {
+        status: "ACTIVE",
+        deletedAt: null,
+        latitude: { not: null },
+        longitude: { not: null },
+      },
+      include: { priceSchedules: true, slotTemplates: true },
+    });
+  }
+
   async createCourt(input) {
-    const defaultSlots = [
-      { startTime: "06:00", endTime: "07:00" },
-      { startTime: "07:00", endTime: "08:00" },
-      { startTime: "08:00", endTime: "09:00" },
-      { startTime: "09:00", endTime: "10:00" },
-      { startTime: "10:00", endTime: "11:00" },
-      { startTime: "11:00", endTime: "12:00" },
-      { startTime: "12:00", endTime: "13:00" },
-      { startTime: "13:00", endTime: "14:00" },
-      { startTime: "14:00", endTime: "15:00" },
-      { startTime: "15:00", endTime: "16:00" },
-      { startTime: "16:00", endTime: "17:00" },
-      { startTime: "17:00", endTime: "18:00" },
-      { startTime: "18:00", endTime: "19:00" },
-      { startTime: "19:00", endTime: "20:00" },
-      { startTime: "20:00", endTime: "21:00" },
-      { startTime: "21:00", endTime: "22:00" },
-    ];
+    const defaultSlots = Array.from({ length: 32 }, (_, i) => {
+      const m = 360 + i * 30;
+      const hm = (n) =>
+        String(Math.floor(n / 60)).padStart(2, "0") +
+        ":" +
+        String(n % 60).padStart(2, "0");
+      return { startTime: hm(m), endTime: hm(m + 30) };
+    });
 
     const slug = input.slug || generateSlug(input.name);
 
-    return prisma.court.create({
-      data: {
-        branchId: input.branchId || "branch_hcm_1",
-        name: input.name,
-        slug,
-        surface: input.surface || "PVC",
-        description: mergeDescriptionAndImages(input.description, input.additionalImages),
-        imageUrl: input.imageUrl || null,
-        address: input.address || null,
-        latitude: input.latitude != null ? input.latitude : null,
-        longitude: input.longitude != null ? input.longitude : null,
-        slotTemplates: {
-          create: ((input.slots && input.slots.length > 0) ? input.slots : defaultSlots).map((slot) => ({
-            startTime: slot.startTime,
-            endTime: slot.endTime,
-          })),
-        },
-        priceSchedules: {
-          create: [
-            {
-              type: "default",
-              priority: 1,
-              price: input.defaultPrice || 120000,
-              dates: [],
+    return this.writeCourt("court.created", (tx) =>
+      tx.court.create({
+        data: {
+          branchId: input.branchId || "branch_hcm_1",
+          name: input.name,
+          slug,
+          surface: input.surface || "PVC",
+          description: mergeDescriptionAndImages(
+            input.description,
+            input.additionalImages,
+          ),
+          imageUrl: input.imageUrl || null,
+          address: input.address || null,
+          latitude: input.latitude != null ? input.latitude : null,
+          longitude: input.longitude != null ? input.longitude : null,
+          slotTemplates: {
+            create: (input.slots && input.slots.length > 0
+              ? input.slots
+              : defaultSlots
+            ).map((slot) => ({
+              startTime: slot.startTime,
+              endTime: slot.endTime,
+            })),
+          },
+          priceSchedules: {
+            create: [
+              {
+                type: "default",
+                priority: 1,
+                price: input.defaultPrice || 120000,
+                dates: [],
+              },
+            ],
+          },
+          policy: {
+            create: {
+              refundBeforeHours: 24,
+              refundPercent: 100,
+              rescheduleBeforeHours: 6,
             },
-          ],
-        },
-        policy: {
-          create: {
-            refundBeforeHours: 24,
-            refundPercent: 100,
-            rescheduleBeforeHours: 6,
           },
         },
-      },
-    });
+      }),
+    );
   }
 
   async updateCourt(id, input, allowSoftDeleted = false) {
@@ -165,12 +223,22 @@ class CourtRepository {
       data.slug = input.slug || generateSlug(input.name);
     }
     if (input.surface !== undefined) data.surface = input.surface;
-    if (input.description !== undefined || input.additionalImages !== undefined) {
-      const existing = await prisma.court.findUnique({ where: { id }, select: { description: true } });
+    if (
+      input.description !== undefined ||
+      input.additionalImages !== undefined
+    ) {
+      const existing = await prisma.court.findUnique({
+        where: { id },
+        select: { description: true },
+      });
       const existingParsed = splitDescriptionAndImages(existing?.description);
       data.description = mergeDescriptionAndImages(
-        input.description !== undefined ? input.description : existingParsed.description,
-        input.additionalImages !== undefined ? input.additionalImages : existingParsed.additionalImages,
+        input.description !== undefined
+          ? input.description
+          : existingParsed.description,
+        input.additionalImages !== undefined
+          ? input.additionalImages
+          : existingParsed.additionalImages,
       );
     }
     if (input.imageUrl !== undefined) data.imageUrl = input.imageUrl;
@@ -184,7 +252,43 @@ class CourtRepository {
       data.deletedAt = null;
       data.deletedBy = null;
     }
-    return prisma.court.update({ where: { id }, data });
+    return this.writeCourt("court.updated", async (tx) => {
+      // The row lock serializes price/policy edits and their versioned snapshot.
+      await tx.$executeRawUnsafe(
+        "SELECT id FROM courts WHERE id=$1 FOR UPDATE",
+        id,
+      );
+      if (input.defaultPrice !== undefined) {
+        const latest = await tx.priceSchedule.findFirst({
+          where: { courtId: id, type: "default" },
+          orderBy: [{ priority: "desc" }, { createdAt: "desc" }],
+        });
+        if (latest?.price !== input.defaultPrice) {
+          if (latest)
+            await tx.priceSchedule.update({
+              where: { id: latest.id },
+              data: { price: input.defaultPrice },
+            });
+          else
+            await tx.priceSchedule.create({
+              data: {
+                courtId: id,
+                type: "default",
+                priority: 1,
+                price: input.defaultPrice,
+                dates: [],
+              },
+            });
+        }
+      }
+      if (input.policy)
+        await tx.policy.upsert({
+          where: { courtId: id },
+          create: { courtId: id, ...input.policy },
+          update: input.policy,
+        });
+      return tx.court.update({ where: { id }, data });
+    });
   }
 
   async getCourt(id, includeDeleted = false) {
@@ -217,34 +321,38 @@ class CourtRepository {
   }
 
   async addPriceSchedule(courtId, input) {
-    return prisma.priceSchedule.create({
-      data: {
-        courtId,
-        type: input.type,
-        priority: input.priority,
-        price: input.price,
-        startTime: input.startTime || null,
-        endTime: input.endTime || null,
-        dates: input.dates || [],
-      },
-    });
+    return this.writeCourt("court.price_updated", (tx) =>
+      tx.priceSchedule.create({
+        data: {
+          courtId,
+          type: input.type,
+          priority: input.priority,
+          price: input.price,
+          startTime: input.startTime || null,
+          endTime: input.endTime || null,
+          dates: input.dates || [],
+        },
+      }),
+    );
   }
 
   async addPolicy(courtId, input) {
-    return prisma.policy.upsert({
-      where: { courtId },
-      update: {
-        refundBeforeHours: input.refundBeforeHours,
-        refundPercent: input.refundPercent,
-        rescheduleBeforeHours: input.rescheduleBeforeHours,
-      },
-      create: {
-        courtId,
-        refundBeforeHours: input.refundBeforeHours ?? 24,
-        refundPercent: input.refundPercent ?? 100,
-        rescheduleBeforeHours: input.rescheduleBeforeHours ?? 6,
-      },
-    });
+    return this.writeCourt("court.updated", (tx) =>
+      tx.policy.upsert({
+        where: { courtId },
+        update: {
+          refundBeforeHours: input.refundBeforeHours,
+          refundPercent: input.refundPercent,
+          rescheduleBeforeHours: input.rescheduleBeforeHours,
+        },
+        create: {
+          courtId,
+          refundBeforeHours: input.refundBeforeHours ?? 24,
+          refundPercent: input.refundPercent ?? 100,
+          rescheduleBeforeHours: input.rescheduleBeforeHours ?? 6,
+        },
+      }),
+    );
   }
 
   async getPolicies(courtId) {
@@ -257,36 +365,6 @@ class CourtRepository {
       orderBy: [{ priority: "desc" }, { createdAt: "asc" }],
     });
   }
-
-  async saveOutbox(event) {
-    return prisma.courtOutboxEvent.create({
-      data: {
-        eventId: event.event_id,
-        eventType: event.event_type,
-        aggregateId: event.aggregate_id,
-        schemaVersion: event.schema_version,
-        correlationId: event.correlation_id,
-        payload: event.payload,
-      },
-    });
-  }
-
-  async getUnpublishedOutboxEvents({ limit = 50 }) {
-    return prisma.courtOutboxEvent.findMany({
-      where: { publishedAt: null },
-      orderBy: { createdAt: "asc" },
-      take: limit,
-    });
-  }
-
-  async markOutboxPublished(eventId) {
-    return prisma.courtOutboxEvent.update({
-      where: { eventId },
-      data: { publishedAt: new Date() },
-    });
-  }
 }
 
-module.exports = {
-  CourtRepository,
-};
+module.exports = { CourtRepository };

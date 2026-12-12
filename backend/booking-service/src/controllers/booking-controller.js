@@ -6,6 +6,7 @@ function createBookingController(service) {
       try {
         const result = await service.staffCreateBooking(req.body, req.auth, {
           correlationId: req.correlationId,
+          idempotencyKey: req.headers["idempotency-key"],
         });
         res.status(201).json(result);
       } catch (error) {
@@ -25,7 +26,13 @@ function createBookingController(service) {
     },
     createBooking: async (req, res, next) => {
       try {
-        res.status(201).json(await service.createBooking(req.body.bookingId, req.auth, { correlationId: req.correlationId }));
+        res
+          .status(201)
+          .json(
+            await service.createBooking(req.body.bookingId, req.auth, {
+              correlationId: req.correlationId,
+            }),
+          );
       } catch (error) {
         next(error);
       }
@@ -46,14 +53,25 @@ function createBookingController(service) {
     },
     cancel: async (req, res, next) => {
       try {
-        res.json(await service.cancelBooking(req.params.id, req.auth, { correlationId: req.correlationId, ...req.body }));
+        res.json(
+          await service.cancelBooking(req.params.id, req.auth, {
+            correlationId: req.correlationId,
+            ...req.body,
+            idempotencyKey: req.headers["idempotency-key"],
+          }),
+        );
       } catch (error) {
         next(error);
       }
     },
     reschedule: async (req, res, next) => {
       try {
-        res.json(await service.rescheduleBooking(req.params.id, req.body, req.auth, { correlationId: req.correlationId }));
+        res.json(
+          await service.rescheduleBooking(req.params.id, req.body, req.auth, {
+            correlationId: req.correlationId,
+            idempotencyKey: req.headers["idempotency-key"],
+          }),
+        );
       } catch (error) {
         next(error);
       }
@@ -95,7 +113,12 @@ function createBookingController(service) {
     },
     reservations: async (req, res, next) => {
       try {
-        res.json({ items: await service.getReservations(req.query, req.headers["x-internal-token"]) });
+        res.json({
+          items: await service.getReservations(
+            req.query,
+            req.headers["x-internal-token"],
+          ),
+        });
       } catch (error) {
         next(error);
       }
@@ -155,7 +178,9 @@ function createBookingController(service) {
     },
     internalRevenueBookings: async (req, res, next) => {
       try {
-        res.json({ items: await service.internalListRevenueBookings(req.query) });
+        res.json({
+          items: await service.internalListRevenueBookings(req.query),
+        });
       } catch (error) {
         next(error);
       }

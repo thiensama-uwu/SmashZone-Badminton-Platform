@@ -1,68 +1,71 @@
 const { createServiceApp } = require("../../shared/http/create-service-app");
 const { createBroker } = require("../../shared/lib/broker");
+const { OutboxWorker } = require("../../shared/lib/outbox-worker");
 const config = require("./config");
 const { BookingRepository } = require("./repositories/booking-repository");
 const { BookingService } = require("./services/booking-service");
 const { createBookingRouter } = require("./routes");
-const { startHoldSweep } = require("./jobs/hold-cleanup-job");
-const { OutboxWorker } = require("../../shared/lib/outbox-worker");
-
 const repository = new BookingRepository();
-const runtime = {
-  broker: {
-    isConnected: false,
-    publish: async () => {},
-    consume: async () => {},
-  },
-};
 const outboxWorker = new OutboxWorker({
   repository,
-  broker: runtime.broker,
+  broker: { isConnected: false },
   logger: config.logger,
 });
-
-const service = new BookingService({
-  repository,
-  config,
-  outboxWorker,
-});
-
+const service = new BookingService({ repository, config, outboxWorker });
 const app = createServiceApp({
   serviceName: config.serviceName,
-  registerRoutes(expressApp) {
-    expressApp.use(createBookingRouter(service, config));
-  },
+  registerRoutes: (app) => app.use(createBookingRouter(service, config)),
 });
-
 app.set("defaultPort", config.port);
-startHoldSweep(service, config);
-
-createBroker({ amqpUrl: config.amqpUrl, serviceName: config.serviceName, logger: config.logger })
+createBroker({
+  amqpUrl: config.amqpUrl,
+  serviceName: config.serviceName,
+  logger: config.logger,
+})
   .then(async (broker) => {
-    runtime.broker = broker;
     outboxWorker.broker = broker;
     outboxWorker.start();
-    await broker.consume("payment.completed", async (event) => {
-      await service.markPaymentCompleted({ ...event.payload, correlationId: event.correlation_id });
-    });
-    await broker.consume("payment.failed", async (event) => {
-      await service.markPaymentFailed({ ...event.payload, correlationId: event.correlation_id });
-    });
-    await broker.consume("payment.refund_completed", async (event) => {
-      await service.markRefundCompleted({ ...event.payload, correlationId: event.correlation_id });
-    });
-    await broker.consume("court.updated", async (event) => {
-      await service.invalidateCourtAvailability(event.payload.courtId, event.correlation_id);
-    });
-    await broker.consume("court.price_updated", async (event) => {
-      await service.invalidateCourtAvailability(event.payload.courtId, event.correlation_id);
-    });
-    await broker.consume("court.deleted", async (event) => {
-      await service.invalidateCourtAvailability(event.payload.courtId, event.correlation_id);
-    });
+    app.set("broker", broker);
+    for (const pattern of [
+      "payment.completed",
+      "payment.failed",
+      "payment.refund_completed",
+    ])
+      await broker.consume(pattern, async (event) => {
+        await repository.handlePayment(event);
+        outboxWorker.wakeUp();
+      });
   })
-  .catch((error) => {
-    config.logger.error("Booking broker init failed", { reason: error.message });
-  });
-
+  .catch((error) =>
+    config.logger.error("Broker setup failed", { reason: error.message }),
+  );
+let sweeping = false;
+const timer = setInterval(async () => {
+  if (sweeping) return;
+  sweeping = true;
+  try {
+    await service.sweepExpiredHolds();
+  } catch (error) {
+    config.logger.error("Booking expiry failed", { reason: error.message });
+  } finally {
+    sweeping = false;
+  }
+}, config.holdSweepIntervalMs);
+timer.unref();
+let reconciling = false;
+const reconciliation = setInterval(async () => {
+  if (reconciling) return;
+  reconciling = true;
+  try {
+    await service.reconcilePayments();
+  } catch (error) {
+    config.logger.warn("Booking reconciliation will retry", {
+      reason: error.message,
+    });
+  } finally {
+    reconciling = false;
+  }
+}, 30000);
+reconciliation.unref();
+app.set("database", require("./data/prisma").prisma);
 module.exports = app;

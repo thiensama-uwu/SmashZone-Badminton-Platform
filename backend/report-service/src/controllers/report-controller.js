@@ -2,7 +2,7 @@ function createReportController(service) {
   return {
     summary: async (req, res, next) => {
       try {
-        res.json(await service.getSummary());
+        res.json(await service.getSummary(req.query));
       } catch (error) {
         next(error);
       }

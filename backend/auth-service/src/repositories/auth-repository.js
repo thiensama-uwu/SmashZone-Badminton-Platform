@@ -1,4 +1,8 @@
 const { prisma } = require("../data/prisma");
+const {
+  DbOutboxRepository,
+  enqueue,
+} = require("../../../shared/lib/db-messaging");
 
 function mapAuthUser(record) {
   if (!record) {
@@ -13,10 +17,14 @@ function mapAuthUser(record) {
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
     passwordHash: record.passwordHash,
+    version: record.version,
   };
 }
 
-class AuthRepository {
+class AuthRepository extends DbOutboxRepository {
+  constructor() {
+    super(prisma, "authOutboxEvent");
+  }
   async findByEmail(email) {
     const record = await prisma.authUser.findUnique({
       where: { email },
@@ -33,19 +41,37 @@ class AuthRepository {
     return mapAuthUser(record);
   }
 
-  async createUser({ email, phone, passwordHash, roles }) {
-    const roleRecords = await prisma.role.findMany({ where: { code: { in: roles } } });
-    const created = await prisma.authUser.create({
-      data: {
-        email,
-        passwordHash,
-        userRoles: {
-          create: roleRecords.map((role) => ({ roleId: role.id })),
+  async createUser({ email, phone, fullName, passwordHash, roles }) {
+    return prisma.$transaction(async (tx) => {
+      const roleRecords = await tx.role.findMany({
+        where: { code: { in: roles } },
+      });
+      if (roleRecords.length !== new Set(roles).size)
+        throw new (require("../../../shared/lib/errors").AppError)(
+          400,
+          "INVALID_ROLE",
+          "Vai trò không hợp lệ.",
+        );
+      const user = await tx.authUser.create({
+        data: {
+          email,
+          passwordHash,
+          userRoles: {
+            create: roleRecords.map((role) => ({ roleId: role.id })),
+          },
         },
-      },
-      include: { userRoles: { include: { role: true } } },
+        include: { userRoles: { include: { role: true } } },
+      });
+      await enqueue(tx, "authOutboxEvent", "auth.user_created", user.id, {
+        userId: user.id,
+        email,
+        phone: phone || null,
+        fullName: fullName || "New customer",
+        roles,
+        version: user.version,
+      });
+      return mapAuthUser(user);
     });
-    return mapAuthUser(created);
   }
 
   async saveRefreshSession(session) {
@@ -107,7 +133,9 @@ class AuthRepository {
 
   async listUsers({ page = 1, limit = 20, search } = {}) {
     const skip = (page - 1) * limit;
-    const where = search ? { email: { contains: search, mode: "insensitive" } } : {};
+    const where = search
+      ? { email: { contains: search, mode: "insensitive" } }
+      : {};
     const [records, total] = await Promise.all([
       prisma.authUser.findMany({
         where,
@@ -126,18 +154,46 @@ class AuthRepository {
   }
 
   async updateUserRoles(userId, roleCodes) {
-    const roleRecords = await prisma.role.findMany({ where: { code: { in: roleCodes } } });
-    await prisma.userRole.deleteMany({ where: { userId } });
-    if (roleRecords.length) {
-      await prisma.userRole.createMany({
+    await prisma.$transaction(async (tx) => {
+      const roleRecords = await tx.role.findMany({
+        where: { code: { in: roleCodes } },
+      });
+      if (roleRecords.length !== new Set(roleCodes).size)
+        throw new (require("../../../shared/lib/errors").AppError)(
+          400,
+          "INVALID_ROLE",
+          "Vai trò không hợp lệ.",
+        );
+      await tx.userRole.deleteMany({ where: { userId } });
+      await tx.userRole.createMany({
         data: roleRecords.map((r) => ({ userId, roleId: r.id })),
       });
-    }
+      const user = await tx.authUser.update({
+        where: { id: userId },
+        data: { version: { increment: 1 } },
+      });
+      await enqueue(tx, "authOutboxEvent", "auth.user_updated", userId, {
+        userId,
+        email: user.email,
+        status: user.status,
+        roles: roleCodes,
+        version: user.version,
+      });
+    });
     return this.findById(userId);
   }
 
   async deleteUser(userId) {
-    return prisma.authUser.delete({ where: { id: userId } });
+    return prisma.$transaction(async (tx) => {
+      const user = await tx.authUser.delete({ where: { id: userId } });
+      await enqueue(tx, "authOutboxEvent", "auth.user_deleted", userId, {
+        userId,
+        email: user.email,
+        deleted: true,
+        version: user.version + 1,
+      });
+      return user;
+    });
   }
 
   async getStaffUserIds() {

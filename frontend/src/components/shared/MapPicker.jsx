@@ -1,156 +1,181 @@
-import { MapContainer, TileLayer, Marker, useMapEvents, useMap } from 'react-leaflet';
-import 'leaflet/dist/leaflet.css';
-import L from 'leaflet';
-import { useState, useEffect } from 'react';
-
-// Fix for default marker icon issue with react-leaflet
+import {
+  MapContainer,
+  TileLayer,
+  Marker,
+  useMapEvents,
+  useMap,
+} from "react-leaflet";
+import "leaflet/dist/leaflet.css";
+import L from "leaflet";
+import { useEffect, useRef, useState } from "react";
+import { courtsApi } from "../../api/courts";
 delete L.Icon.Default.prototype._getIconUrl;
 L.Icon.Default.mergeOptions({
-  iconRetinaUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon-2x.png',
-  iconUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon.png',
-  shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png',
+  iconRetinaUrl:
+    "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon-2x.png",
+  iconUrl:
+    "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon.png",
+  shadowUrl:
+    "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png",
 });
-
-// Reverse geocoding function using Nominatim (OpenStreetMap)
-async function reverseGeocode(lat, lng) {
-  try {
-    const response = await fetch(
-      `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&accept-language=vi`
-    );
-    const data = await response.json();
-    return data.display_name || '';
-  } catch (error) {
-    console.error('Reverse geocoding error:', error);
-    return '';
-  }
-}
-
-/**
- * Component to handle map click events
- */
 function MapClickHandler({ onClick }) {
-  useMapEvents({
-    click(e) {
-      onClick(e.latlng);
-    },
-  });
+  useMapEvents({ click: (e) => onClick(e.latlng.lat, e.latlng.lng) });
   return null;
 }
-
-/**
- * Component to automatically center map on coordinates
- */
-function MapController({ center, zoom }) {
+function MapController({ latitude, longitude, zoom }) {
   const map = useMap();
-  
   useEffect(() => {
-    if (center && center.lat && center.lng) {
-      map.setView([center.lat, center.lng], zoom);
-    }
-  }, [center, zoom, map]);
-
+    if (Number.isFinite(latitude) && Number.isFinite(longitude))
+      map.setView([latitude, longitude], zoom);
+  }, [latitude, longitude, zoom, map]);
   return null;
 }
-
-/**
- * Map Picker Component - allows clicking on map to select coordinates
- * @param {Object} props
- * @param {number|null} props.latitude - Current latitude
- * @param {number|null} props.longitude - Current longitude
- * @param {function} props.onLocationChange - Callback when location changes (lat, lng, address)
- * @param {number} props.zoom - Initial zoom level (default: 13)
- * @param {string} props.height - Map height (default: '300px')
- */
-export default function MapPicker({ latitude, longitude, onLocationChange, zoom = 13, height = '300px' }) {
-  const [loadingAddress, setLoadingAddress] = useState(false);
-
-  // Default to Ho Chi Minh City if no coordinates provided
-  const center = {
-    lat: latitude ?? 10.7769,
-    lng: longitude ?? 106.7009,
+export default function MapPicker({
+  latitude,
+  longitude,
+  onLocationChange,
+  onLookupStart,
+  zoom = 13,
+  height = "300px",
+  disabled = false,
+}) {
+  const [loading, setLoading] = useState(false),
+    [error, setError] = useState("");
+  const current = useRef(null);
+  useEffect(() => () => current.current?.controller.abort(), []);
+  const resolve = async (lat, lng, existing) => {
+    if (disabled) return;
+    current.current?.controller.abort();
+    const controller = new AbortController(),
+      operation = existing || onLookupStart(true),
+      ticket = { controller };
+    current.current = ticket;
+    setLoading(true);
+    setError("");
+    try {
+      const result = await courtsApi.reverseLocation(
+        lat,
+        lng,
+        AbortSignal.any([controller.signal, operation.signal]),
+      );
+      if (current.current !== ticket || operation.signal.aborted) return;
+      const location = result.items[0];
+      if (!location)
+        throw Error(
+          "Không xác định được địa chỉ tại điểm này. Chọn điểm khác hoặc thử lại.",
+        );
+      onLocationChange(location.latitude, location.longitude, location.address);
+    } catch (err) {
+      if (
+        current.current === ticket &&
+        !controller.signal.aborted &&
+        !operation.signal.aborted
+      )
+        setError(
+          err.message || "Chưa xác định được địa chỉ. Vui lòng chọn lại điểm.",
+        );
+    } finally {
+      operation.finish();
+      if (current.current === ticket) setLoading(false);
+    }
   };
-
-  const hasLocation = latitude !== null && longitude !== null;
-
-  const handleLocationChange = async (lat, lng) => {
-    setLoadingAddress(true);
-    const address = await reverseGeocode(lat, lng);
-    setLoadingAddress(false);
-    onLocationChange(lat, lng, address);
-  };
-
-  const handleMapClick = (latlng) => {
-    handleLocationChange(latlng.lat, latlng.lng);
-  };
-
-  const handleMarkerDragEnd = (e) => {
-    const marker = e.target;
-    const position = marker.getLatLng();
-    handleLocationChange(position.lat, position.lng);
-  };
-
-  const handleCurrentLocation = () => {
+  const locate = () => {
     if (!navigator.geolocation) {
-      alert('Trình duyệt không hỗ trợ định vị.');
+      setError("Trình duyệt không hỗ trợ định vị. Hãy chọn điểm trên bản đồ.");
       return;
     }
-
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        const { latitude: lat, longitude: lng } = position.coords;
-        handleLocationChange(lat, lng);
+    current.current?.controller.abort();
+    const operation = onLookupStart(true),
+      ticket = { controller: new AbortController() };
+    current.current = ticket;
+    operation.signal.addEventListener(
+      "abort",
+      () => {
+        if (current.current === ticket) setLoading(false);
       },
-      (error) => {
-        console.error('Geolocation error:', error);
-        alert('Không thể lấy vị trí hiện tại. Vui lòng kiểm tra quyền truy cập vị trí.');
-      }
+      { once: true },
+    );
+    setLoading(true);
+    setError("");
+    navigator.geolocation.getCurrentPosition(
+      (p) => {
+        if (current.current === ticket && !operation.signal.aborted)
+          void resolve(p.coords.latitude, p.coords.longitude, operation);
+        else {
+          operation.finish();
+        }
+      },
+      () => {
+        operation.finish();
+        if (current.current !== ticket || operation.signal.aborted) return;
+        setLoading(false);
+        setError("Không lấy được vị trí hiện tại. Hãy chọn điểm trên bản đồ.");
+      },
+      { timeout: 7000 },
     );
   };
-
+  const valid = Number.isFinite(latitude) && Number.isFinite(longitude);
   return (
     <div className="space-y-2">
-      <div className="flex items-center justify-between">
+      <div className="flex justify-between gap-2">
         <p className="text-xs text-on-surface-variant">
-          {hasLocation 
-            ? `Vị trí đã chọn. Click vào bản đồ hoặc kéo marker để thay đổi.`
-            : 'Click vào bản đồ để chọn vị trí sân.'}
+          {valid
+            ? "Điểm đã chọn. Bấm trên bản đồ hoặc kéo marker để đổi vị trí."
+            : "Chọn điểm trên bản đồ để xác nhận địa chỉ và tọa độ."}
         </p>
         <button
           type="button"
-          onClick={handleCurrentLocation}
-          disabled={loadingAddress}
-          className="text-xs px-3 py-1.5 rounded-lg bg-primary text-white hover:bg-primary/80 disabled:opacity-50 transition-colors"
+          disabled={loading || disabled}
+          onClick={locate}
+          className="text-xs shrink-0 border rounded-lg p-2 disabled:opacity-40"
         >
-          📍 Vị trí hiện tại
+          Vị trí hiện tại
         </button>
       </div>
-      <div style={{ height, width: '100%', borderRadius: '12px', overflow: 'hidden', border: '1px solid rgba(0,0,0,0.1)' }}>
+      <div
+        data-testid="court-map-picker"
+        aria-busy={loading}
+        style={{ height, width: "100%" }}
+        className="rounded-xl overflow-hidden border"
+      >
         <MapContainer
-          center={[center.lat, center.lng]}
+          center={[valid ? latitude : 16.06, valid ? longitude : 108.21]}
           zoom={zoom}
-          style={{ height: '100%', width: '100%' }}
+          style={{ height: "100%", width: "100%" }}
         >
           <TileLayer
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           />
-          
-          <MapController center={center} zoom={zoom} />
-          <MapClickHandler onClick={handleMapClick} />
-
-          {hasLocation && (
+          <MapController
+            latitude={latitude}
+            longitude={longitude}
+            zoom={zoom}
+          />
+          <MapClickHandler onClick={(lat, lng) => void resolve(lat, lng)} />
+          {valid && (
             <Marker
               position={[latitude, longitude]}
-              draggable={true}
+              draggable={!disabled}
               eventHandlers={{
-                dragend: handleMarkerDragEnd,
+                dragend: (e) => {
+                  const p = e.target.getLatLng();
+                  void resolve(p.lat, p.lng);
+                },
               }}
             />
           )}
         </MapContainer>
       </div>
-      {loadingAddress && (
-        <p className="text-xs text-on-surface-variant">Đang tải địa chỉ...</p>
+      {loading && (
+        <p role="status" className="text-sm">
+          Đang xác định địa chỉ tại điểm đã chọn...
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="text-error text-sm">
+          {error}
+        </p>
       )}
     </div>
   );

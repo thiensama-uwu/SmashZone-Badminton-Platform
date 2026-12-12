@@ -1,8 +1,12 @@
-name: project-cnm
+name: smashzone
 
-x-service-urls: &service-urls
+x-urls: &urls
+  TZ: Asia/Ho_Chi_Minh
+  JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+  INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?Set INTERNAL_SERVICE_TOKEN in .env}
+  CORS_ORIGIN: http://localhost:5174,http://127.0.0.1:5174
+  DEMO_MODE: "true"
   AMQP_URL: amqp://rabbitmq:5672
-  REDIS_URL: redis://redis:6379
   AUTH_SERVICE_URL: http://auth-service:3001
   USER_SERVICE_URL: http://user-service:3002
   COURT_SERVICE_URL: http://court-service:3003
@@ -10,220 +14,145 @@ x-service-urls: &service-urls
   PAYMENT_SERVICE_URL: http://payment-service:3005
   NOTIFICATION_SERVICE_URL: http://notification-service:3006
   REPORT_SERVICE_URL: http://report-service:3007
-  REMINDER_SERVICE_URL: http://reminder-service:3008
 
-x-all-db-urls: &all-db-urls
-  AUTH_DATABASE_URL: postgresql://auth_svc:auth_pass@postgres:5432/auth_db?schema=public
-  USER_DATABASE_URL: postgresql://user_svc:user_pass@postgres:5432/user_db?schema=public
-  COURT_DATABASE_URL: postgresql://court_svc:court_pass@postgres:5432/court_db?schema=public
-  BOOKING_DATABASE_URL: postgresql://booking_svc:booking_pass@postgres:5432/booking_db?schema=public
-  PAYMENT_DATABASE_URL: postgresql://payment_svc:payment_pass@postgres:5432/payment_db?schema=public
-  NOTIFICATION_DATABASE_URL: postgresql://notification_svc:notification_pass@postgres:5432/notification_db?schema=public
-  REMINDER_DATABASE_URL: postgresql://reminder_svc:reminder_pass@postgres:5432/reminder_db?schema=public
+x-depends: &depends
+  postgres: { condition: service_healthy }
+  rabbitmq: { condition: service_healthy }
+  db-setup: { condition: service_completed_successfully }
 
-x-backend-depends: &backend_depends
-  postgres:
-    condition: service_healthy
-  rabbitmq:
-    condition: service_healthy
-  redis:
-    condition: service_healthy
-  db-setup:
-    condition: service_completed_successfully
+x-backend: &backend
+  image: smashzone-backend:local
+  build: { context: .., dockerfile: infra/Dockerfile }
+  restart: unless-stopped
+  healthcheck:
+    test:
+      [
+        CMD,
+        node,
+        -e,
+        "fetch('http://localhost:'+process.env.PORT+'/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+      ]
+    interval: 10s
+    timeout: 5s
+    retries: 12
+    start_period: 30s
 
 services:
-  # -----------------------------------------------
-  # 1. CORE INFRASTRUCTURE (1 POSTGRES WITH 7 ISOLATED DATABASES)
-  # -----------------------------------------------
   postgres:
     image: postgres:16-alpine
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: postgres
-    ports:
-      - "5432:5432"
+      {
+        POSTGRES_USER: postgres,
+        POSTGRES_PASSWORD: postgres,
+        POSTGRES_DB: postgres,
+      }
+    ports: ["127.0.0.1:55433:5432"]
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./postgres/init-databases.sql:/docker-entrypoint-initdb.d/01-init-databases.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d auth_db"]
+      test: [CMD-SHELL, pg_isready -U postgres]
       interval: 5s
       timeout: 5s
       retries: 10
-
   rabbitmq:
     image: rabbitmq:3.13-management
-    ports:
-      - "5672:5672"
-      - "15672:15672"
-    volumes:
-      - rabbitmq_data:/var/lib/rabbitmq
+    ports: ["127.0.0.1:5674:5672", "127.0.0.1:15674:15672"]
+    volumes: [rabbitmq_data:/var/lib/rabbitmq]
     healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "check_port_connectivity"]
+      test: [CMD, rabbitmq-diagnostics, check_port_connectivity]
       interval: 10s
       timeout: 5s
-      retries: 5
-
-  redis:
-    image: redis:7-alpine
-    ports:
-      - "6379:6379"
-    volumes:
-      - redis_data:/data
-    command: redis-server --appendonly yes
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
-  # -----------------------------------------------
-  # 2. DATABASE MIGRATION & SEED RUNNER
-  # -----------------------------------------------
+      retries: 10
   db-setup:
-    build:
-      context: ..
-      dockerfile: infra/Dockerfile
-    command: >
-      sh -c "npm run db:push && (npm run db:seed || true)"
-    env_file: ../.env
+    image: smashzone-backend:local
+    build: { context: .., dockerfile: infra/Dockerfile }
+    command: node backend/scripts/bootstrap-db.js
     environment:
-      <<: *all-db-urls
-    depends_on:
-      postgres:
-        condition: service_healthy
-    restart: "no"
-
-  # -----------------------------------------------
-  # 3. API GATEWAY (FRONTEND ENTRYPOINT)
-  # -----------------------------------------------
-  api-gateway:
-    build:
-      context: ..
-      dockerfile: infra/Dockerfile
-    command: npm run start:gateway
-    ports:
-      - "3000:3000"
-    env_file: ../.env
-    environment:
-      <<: *service-urls
-    volumes:
-      - uploads_data:/app/backend/api-gateway/uploads
-    depends_on:
-      rabbitmq:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-
-  # -----------------------------------------------
-  # 4. CORE MICROSERVICES (EACH BOUND ONLY TO ITS OWN DB + USER)
-  # -----------------------------------------------
-  auth-service:
-    build:
-      context: ..
-      dockerfile: infra/Dockerfile
-    command: npm run start:auth
-    env_file: ../.env
-    environment:
-      <<: *service-urls
+      DEMO_MODE: "true"
       AUTH_DATABASE_URL: postgresql://auth_svc:auth_pass@postgres:5432/auth_db?schema=public
-    depends_on: *backend_depends
-
-  user-service:
-    build:
-      context: ..
-      dockerfile: infra/Dockerfile
-    command: npm run start:user
-    env_file: ../.env
-    environment:
-      <<: *service-urls
       USER_DATABASE_URL: postgresql://user_svc:user_pass@postgres:5432/user_db?schema=public
-    depends_on: *backend_depends
-
-  court-service:
-    build:
-      context: ..
-      dockerfile: infra/Dockerfile
-    command: npm run start:court
-    env_file: ../.env
-    environment:
-      <<: *service-urls
       COURT_DATABASE_URL: postgresql://court_svc:court_pass@postgres:5432/court_db?schema=public
-    depends_on: *backend_depends
-
-  booking-service:
-    build:
-      context: ..
-      dockerfile: infra/Dockerfile
-    command: npm run start:booking
-    env_file: ../.env
-    environment:
-      <<: *service-urls
       BOOKING_DATABASE_URL: postgresql://booking_svc:booking_pass@postgres:5432/booking_db?schema=public
-    depends_on: *backend_depends
-
-  payment-service:
-    build:
-      context: ..
-      dockerfile: infra/Dockerfile
-    command: npm run start:payment
-    env_file: ../.env
-    environment:
-      <<: *service-urls
       PAYMENT_DATABASE_URL: postgresql://payment_svc:payment_pass@postgres:5432/payment_db?schema=public
-    depends_on: *backend_depends
-
-  notification-service:
-    build:
-      context: ..
-      dockerfile: infra/Dockerfile
-    command: npm run start:notification
-    env_file: ../.env
-    environment:
-      <<: *service-urls
       NOTIFICATION_DATABASE_URL: postgresql://notification_svc:notification_pass@postgres:5432/notification_db?schema=public
-    depends_on: *backend_depends
-
+      REPORT_DATABASE_URL: postgresql://report_svc:report_pass@postgres:5432/report_db?schema=public
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+  api-gateway:
+    <<: *backend
+    command: npm run start:gateway
+    environment:
+      <<: *urls
+      PORT: 3000
+    ports: ["127.0.0.1:3100:3000"]
+    volumes: [uploads_data:/app/backend/api-gateway/uploads]
+    depends_on: *depends
+  auth-service:
+    <<: *backend
+    command: npm run start:auth
+    environment:
+      <<: *urls
+      PORT: 3001
+      REFRESH_SECRET: ${REFRESH_SECRET:?Set REFRESH_SECRET in .env}
+      AUTH_DATABASE_URL: postgresql://auth_svc:auth_pass@postgres:5432/auth_db?schema=public
+    depends_on: *depends
+  user-service:
+    <<: *backend
+    command: npm run start:user
+    environment:
+      <<: *urls
+      PORT: 3002
+      USER_DATABASE_URL: postgresql://user_svc:user_pass@postgres:5432/user_db?schema=public
+    depends_on: *depends
+  court-service:
+    <<: *backend
+    command: npm run start:court
+    environment:
+      <<: *urls
+      PORT: 3003
+      GEOCODING_BASE_URL: ${GEOCODING_BASE_URL:-https://nominatim.openstreetmap.org}
+      COURT_DATABASE_URL: postgresql://court_svc:court_pass@postgres:5432/court_db?schema=public
+    depends_on: *depends
+  booking-service:
+    <<: *backend
+    command: npm run start:booking
+    environment:
+      <<: *urls
+      PORT: 3004
+      BOOKING_DATABASE_URL: postgresql://booking_svc:booking_pass@postgres:5432/booking_db?schema=public
+    depends_on: *depends
+  payment-service:
+    <<: *backend
+    command: npm run start:payment
+    environment:
+      <<: *urls
+      PORT: 3005
+      PAYMENT_DATABASE_URL: postgresql://payment_svc:payment_pass@postgres:5432/payment_db?schema=public
+    depends_on: *depends
+  notification-service:
+    <<: *backend
+    command: npm run start:notification
+    environment:
+      <<: *urls
+      PORT: 3006
+      NOTIFICATION_DATABASE_URL: postgresql://notification_svc:notification_pass@postgres:5432/notification_db?schema=public
+    depends_on: *depends
   report-service:
-    build:
-      context: ..
-      dockerfile: infra/Dockerfile
+    <<: *backend
     command: npm run start:report
-    env_file: ../.env
     environment:
-      <<: *service-urls
-    depends_on:
-      rabbitmq:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-
-  reminder-service:
-    build:
-      context: ..
-      dockerfile: infra/Dockerfile
-    command: npm run start:reminder
-    env_file: ../.env
-    environment:
-      <<: *service-urls
-      REMINDER_DATABASE_URL: postgresql://reminder_svc:reminder_pass@postgres:5432/reminder_db?schema=public
-    depends_on: *backend_depends
-
-  # -----------------------------------------------
-  # 5. FRONTEND WEB UI
-  # -----------------------------------------------
+      <<: *urls
+      PORT: 3007
+      REPORT_DATABASE_URL: postgresql://report_svc:report_pass@postgres:5432/report_db?schema=public
+    depends_on: *depends
   frontend:
-    build:
-      context: ..
-      dockerfile: infra/Dockerfile.frontend
-    ports:
-      - "5173:80"
+    build: { context: .., dockerfile: infra/Dockerfile.frontend }
+    ports: ["127.0.0.1:5174:80"]
     depends_on:
-      - api-gateway
-
+      api-gateway: { condition: service_healthy }
 volumes:
   postgres_data:
-  uploads_data:
-  redis_data:
   rabbitmq_data:
+  uploads_data:

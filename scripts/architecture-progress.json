@@ -1,0 +1,108 @@
+{
+  "scope": "Approved ten-slide architecture with wallet payments; no Redis; seven business services",
+  "branch": "codex/booking-wallet-architecture",
+  "decisions": {
+    "slotMinutes": 30,
+    "initialBalanceVnd": 500000,
+    "recipient": "shared system wallet",
+    "suggestionsPerGroup": 3,
+    "otherDateSearchDays": 7,
+    "suggestionGroups": [
+      "other court, same date/time, within selected straight-line radius",
+      "same court/time, following selected 1–7 days",
+      "same court/date, shifted pattern within chosen operating window"
+    ],
+    "reminders": "Notification service job",
+    "payments": "Explicit wallet confirmation; no external payment calls",
+    "suggestionsPerPage": 3,
+    "radiusKm": {
+      "default": 5,
+      "choices": [2, 5, 10]
+    }
+  },
+  "phases": [
+    {
+      "id": 0,
+      "name": "Contracts and safe environment",
+      "status": "completed",
+      "evidence": "Approved contracts, isolated worktree, separate service DB roles, seven migration chains and safe repeatable bootstrap verified."
+    },
+    {
+      "id": 1,
+      "name": "Algorithms and half-hour pricing",
+      "status": "completed",
+      "evidence": "30 unit/architecture tests passed. Independent 256-pattern occupancy oracle, half-hour pricing, disjoint-segment suggestions and bounded heap verified."
+    },
+    {
+      "id": 2,
+      "name": "PostgreSQL reservation transactions and idempotency",
+      "status": "completed",
+      "evidence": "20 PostgreSQL 16 integration tests passed across pricing, booking, payment and projections. Actual two-instance API race: 12 simultaneous holds produce exactly one winner."
+    },
+    {
+      "id": 3,
+      "name": "Wallet and end-to-end booking payment",
+      "status": "completed",
+      "evidence": "Initial grant once, atomic debit/credit, admin top-up and refund verified by PostgreSQL concurrency tests and real Playwright actions. Two Payment instances process 12 retries with one debit."
+    },
+    {
+      "id": 4,
+      "name": "Cancellation, rescheduling, expiry and compensation",
+      "status": "completed",
+      "evidence": "Expiry, race with late payment and compensation passed in DB tests. Playwright covered zero/positive/negative reschedule and cancellation refund."
+    },
+    {
+      "id": 5,
+      "name": "Broker recovery, gateway and deployment",
+      "status": "completed",
+      "evidence": "Docker build/start passed with two Booking and two Payment instances. RabbitMQ 3.13 retry/DLQ/replay/forced-reconnect passed. Seven migration tests passed; repeat bootstrap retains data."
+    },
+    {
+      "id": 6,
+      "name": "CQRS reports and notifications/reminders",
+      "status": "completed",
+      "evidence": "CQRS version guard, inbox rollback/deduplication, outbox claims/reclaimed leases and parallel reminders passed in DB tests. Report UI/Excel and startup snapshot rebuild verified on Docker."
+    },
+    {
+      "id": 7,
+      "name": "Playwright UI, concurrency, faults, self review and docs",
+      "status": "completed",
+      "evidence": "11/11 Playwright scenarios passed on Docker; stricter route checks rerun 3/3, strengthened mobile slot selection rerun 1/1. ESLint, Vite build and diff checks passed; self review documented."
+    }
+  ],
+  "updatedAt": "2026-12-12T02:26:03.315Z",
+  "verification": {
+    "unit": 38,
+    "integration": 20,
+    "migrations": 7,
+    "broker": 1,
+    "api": 1,
+    "replicas": 1,
+    "playwright": 19,
+    "frontendLint": "passed",
+    "frontendBuild": "passed",
+    "docker": "healthy",
+    "evidence": "backend/docs/verification-2026-12-11.md",
+    "demoUrl": "http://localhost:5174",
+    "confirmedOverlapApi": 8,
+    "confirmedOverlapRejectedRequests": 15,
+    "confirmedOverlapEvidence": "artifacts/confirmed-overlap-api-result.json",
+    "roleLogin": "admin, staff and customer verified through Playwright",
+    "hostLimitation": "C drive approximately 600 MB free during latest test; disk headroom remains a stability risk",
+    "alternativesApi": 14
+  },
+  "alternativesUpgrade": {
+    "status": "completed",
+    "date": "2026-12-12",
+    "checkboxes": 3,
+    "tabs": true,
+    "pageSize": 3,
+    "unit": 38,
+    "integration": 20,
+    "api": 14,
+    "confirmedRegression": 8,
+    "playwright": 19,
+    "fixedDemoCourts": 4,
+    "evidence": "backend/docs/alternatives-verification-2026-12-12.md"
+  }
+}

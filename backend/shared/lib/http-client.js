@@ -6,11 +6,22 @@ async function requestJson(method, url, options = {}) {
     ...(options.headers || {}),
   };
 
-  const response = await fetch(url, {
-    method,
-    headers,
-    body: options.body ? JSON.stringify(options.body) : undefined,
-  });
+  let response;
+  try {
+    response = await fetch(url, {
+      method,
+      headers,
+      body: options.body ? JSON.stringify(options.body) : undefined,
+      signal: options.signal || AbortSignal.timeout(options.timeoutMs || 8000),
+    });
+  } catch (error) {
+    throw new AppError(
+      503,
+      "SERVICE_UNAVAILABLE",
+      "Dịch vụ đang tạm gián đoạn. Vui lòng thử lại.",
+      { service: new URL(url).hostname },
+    );
+  }
 
   const text = await response.text();
   let data = null;
@@ -23,7 +34,12 @@ async function requestJson(method, url, options = {}) {
   }
 
   if (!response.ok) {
-    throw new AppError(response.status, data?.code || "DOWNSTREAM_ERROR", data?.message || "Downstream request failed", data?.details || data);
+    throw new AppError(
+      response.status,
+      data?.code || "DOWNSTREAM_ERROR",
+      data?.message || "Downstream request failed",
+      data?.details || data,
+    );
   }
 
   return data;

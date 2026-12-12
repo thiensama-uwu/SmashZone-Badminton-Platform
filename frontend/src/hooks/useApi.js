@@ -1,106 +1,106 @@
-/**
- * useApi — A lightweight client-side cache + fetch hook.
- * 
- * Features:
- *  - Deduplicates concurrent requests for the same key.
- *  - Stale-while-revalidate: returns cached data immediately, refetches in background.
- *  - Configurable TTL (default 30s).
- *  - Manual refresh via returned `refresh()`.
- *  - Avoids setState on unmounted components.
- */
-import { useState, useEffect, useRef, useCallback } from 'react';
-
-const cache = new Map(); // key → { data, timestamp, promise }
-
-function isFresh(entry, ttlMs) {
-  return entry && Date.now() - entry.timestamp < ttlMs;
+import { useState, useEffect, useRef, useCallback } from "react";
+const cache = new Map();
+export function clearCache(prefix) {
+  for (const key of cache.keys())
+    if (!prefix || key.startsWith(prefix)) cache.delete(key);
 }
-
-export function clearCache(keyPrefix) {
-  if (keyPrefix) {
-    for (const k of cache.keys()) {
-      if (k.startsWith(keyPrefix)) cache.delete(k);
-    }
-  } else {
-    cache.clear();
-  }
-}
-
-/**
- * @param {string|null} cacheKey  — unique key; null/undefined skips fetching
- * @param {() => Promise<any>} fetcher — async function that returns data
- * @param {{ ttlMs?: number, skip?: boolean, onSuccess?: fn, onError?: fn }} options
- */
-export function useApi(cacheKey, fetcher, { ttlMs = 30_000, skip = false, onSuccess, onError } = {}) {
-  const [state, setState] = useState(() => {
-    const cached = cacheKey ? cache.get(cacheKey) : null;
-    return {
-      data: cached?.data ?? null,
-      loading: !cached,
-      error: null,
-    };
+export function useApi(
+  cacheKey,
+  fetcher,
+  { ttlMs = 30000, skip = false, onSuccess, onError } = {},
+) {
+  const [state, setState] = useState({
+    key: null,
+    data: null,
+    loading: true,
+    error: null,
   });
-
-  const mounted = useRef(true);
-  const fetcherRef = useRef(fetcher);
-  const onSuccessRef = useRef(onSuccess);
-  const onErrorRef = useRef(onError);
-  fetcherRef.current = fetcher;
-  onSuccessRef.current = onSuccess;
-  onErrorRef.current = onError;
-
-  const execute = useCallback(async (key, force = false) => {
-    if (!key || skip) return;
-
-    const existing = cache.get(key);
-    if (!force && isFresh(existing, ttlMs)) {
-      if (mounted.current) {
-        setState({ data: existing.data, loading: false, error: null });
+  const callbacks = useRef({ fetcher, onSuccess, onError }),
+    generation = useRef(0),
+    mounted = useRef(false);
+  useEffect(() => {
+    callbacks.current = { fetcher, onSuccess, onError };
+  });
+  const execute = useCallback(
+    async (force = false) => {
+      const ticket = ++generation.current;
+      if (!cacheKey || skip) {
+        setState({ key: cacheKey, data: null, loading: false, error: null });
+        return;
       }
-      return;
-    }
-
-    // Stale-while-revalidate: show stale data instantly
-    if (existing?.data && mounted.current) {
-      setState({ data: existing.data, loading: true, error: null });
-    } else if (mounted.current) {
-      setState((prev) => ({ ...prev, loading: true, error: null }));
-    }
-
-    // Deduplicate in-flight requests
-    if (existing?.promise) {
+      const existing = cache.get(cacheKey);
+      const current = () => mounted.current && ticket === generation.current;
+      if (
+        !force &&
+        existing?.data !== undefined &&
+        Date.now() - existing.timestamp < ttlMs
+      ) {
+        if (current())
+          setState({
+            key: cacheKey,
+            data: existing.data,
+            loading: false,
+            error: null,
+          });
+        return existing.data;
+      }
+      if (current())
+        setState({
+          key: cacheKey,
+          data: existing?.data ?? null,
+          loading: true,
+          error: null,
+        });
+      const promise =
+        existing?.promise ||
+        Promise.resolve().then(() => callbacks.current.fetcher());
+      const entry = {
+        data: existing?.data,
+        timestamp: existing?.timestamp || 0,
+        promise,
+      };
+      if (!existing?.promise) cache.set(cacheKey, entry);
+      const owner = existing?.promise ? existing : entry;
       try {
-        const data = await existing.promise;
-        if (mounted.current) setState({ data, loading: false, error: null });
-      } catch (err) {
-        if (mounted.current) setState((prev) => ({ ...prev, loading: false, error: err }));
-        onErrorRef.current?.(err);
+        const data = await promise;
+        if (cache.get(cacheKey) === owner)
+          cache.set(cacheKey, { data, timestamp: Date.now() });
+        if (current()) {
+          setState({ key: cacheKey, data, loading: false, error: null });
+          callbacks.current.onSuccess?.(data);
+        }
+        return data;
+      } catch (error) {
+        if (cache.get(cacheKey) === owner) cache.delete(cacheKey);
+        if (current()) {
+          setState({
+            key: cacheKey,
+            data: existing?.data ?? null,
+            loading: false,
+            error,
+          });
+          callbacks.current.onError?.(error);
+        }
       }
-      return;
-    }
-
-    const promise = fetcherRef.current();
-    cache.set(key, { data: existing?.data ?? null, timestamp: existing?.timestamp ?? 0, promise });
-
-    try {
-      const data = await promise;
-      cache.set(key, { data, timestamp: Date.now(), promise: null });
-      if (mounted.current) setState({ data, loading: false, error: null });
-      onSuccessRef.current?.(data);
-    } catch (err) {
-      cache.set(key, { data: existing?.data ?? null, timestamp: existing?.timestamp ?? 0, promise: null });
-      if (mounted.current) setState((prev) => ({ ...prev, loading: false, error: err }));
-      onErrorRef.current?.(err);
-    }
-  }, [cacheKey, ttlMs, skip]); // eslint-disable-line react-hooks/exhaustive-deps
-
+    },
+    [cacheKey, skip, ttlMs],
+  );
   useEffect(() => {
     mounted.current = true;
-    execute(cacheKey);
-    return () => { mounted.current = false; };
-  }, [cacheKey, skip]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const refresh = useCallback(() => execute(cacheKey, true), [cacheKey, execute]);
-
-  return { ...state, refresh };
+    const pending = setTimeout(() => void execute(), 0);
+    return () => {
+      clearTimeout(pending);
+      mounted.current = false;
+    };
+  }, [execute]);
+  const refresh = useCallback(() => execute(true), [execute]);
+  const visible =
+    state.key === cacheKey
+      ? state
+      : {
+          data: cache.get(cacheKey)?.data ?? null,
+          loading: !skip,
+          error: null,
+        };
+  return { ...visible, refresh };
 }

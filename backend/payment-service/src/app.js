@@ -1,64 +1,62 @@
 const { createServiceApp } = require("../../shared/http/create-service-app");
 const { createBroker } = require("../../shared/lib/broker");
-const config = require("./config");
-const { PaymentRepository } = require("./repositories/payment-repository");
+const { OutboxWorker } = require("../../shared/lib/outbox-worker");
+const { WalletRepository } = require("./repositories/wallet-repository");
 const { PaymentService } = require("./services/payment-service");
 const { createPaymentRouter } = require("./routes");
-const { startReconcileJob } = require("./jobs/reconcile-job");
-const { OutboxWorker } = require("../../shared/lib/outbox-worker");
-const { createProvider } = require("./providers");
-
-const repository = new PaymentRepository();
-const runtime = {
-  broker: {
-    isConnected: false,
-    publish: async () => {},
-    consume: async () => {},
-  },
-};
+const config = require("./config");
+const repository = new WalletRepository();
 const outboxWorker = new OutboxWorker({
   repository,
-  broker: runtime.broker,
+  broker: { isConnected: false },
   logger: config.logger,
 });
-
-const provider = createProvider(config);
-config.logger.info(`Payment provider: ${provider.name}`);
-
-const service = new PaymentService({
-  repository,
-  config,
-  outboxWorker,
-  provider,
-});
-
+const service = new PaymentService({ repository, config, outboxWorker });
 const app = createServiceApp({
   serviceName: config.serviceName,
-  registerRoutes(expressApp) {
-    expressApp.use(createPaymentRouter(service, config));
-  },
+  registerRoutes: (app) => app.use(createPaymentRouter(service, config)),
 });
-
 app.set("defaultPort", config.port);
-startReconcileJob(service, config);
-
-createBroker({ amqpUrl: config.amqpUrl, serviceName: config.serviceName, logger: config.logger })
+createBroker({
+  amqpUrl: config.amqpUrl,
+  serviceName: config.serviceName,
+  logger: config.logger,
+})
   .then(async (broker) => {
-    runtime.broker = broker;
+    app.set("broker", broker);
     outboxWorker.broker = broker;
     outboxWorker.start();
-    await broker.consume("booking.created", async (event) => {
-      await service.handleBookingCreated(event.payload, event.correlation_id);
-    });
-    await broker.consume("booking.reschedule_requested", async (event) => {
-      await service.handleBookingCreated(event.payload, event.correlation_id);
-    });
-    await broker.consume("booking.cancelled", async (event) => {
-      await service.handleBookingCancelled(event.payload, event.correlation_id);
-    });
+    for (const pattern of [
+      "auth.user_created",
+      "booking.created",
+      "booking.reschedule_requested",
+      "booking.refund_requested",
+      "booking.cancelled",
+      "booking.expired",
+      "booking.reschedule_failed",
+    ])
+      await broker.consume(pattern, async (event) => {
+        await repository.handleEvent(event);
+        outboxWorker.wakeUp();
+      });
   })
-  .catch((error) => {
-    config.logger.error("Payment broker init failed", { reason: error.message });
-  });
-
+  .catch((error) =>
+    config.logger.error("Payment broker init failed", {
+      reason: error.message,
+    }),
+  );
+let sweeping = false;
+const timer = setInterval(async () => {
+  if (sweeping) return;
+  sweeping = true;
+  try {
+    await service.sweepPendingPayments();
+  } catch (error) {
+    config.logger.error("Payment expiry failed", { reason: error.message });
+  } finally {
+    sweeping = false;
+  }
+}, config.reconcileIntervalMs);
+timer.unref();
+app.set("database", require("./data/prisma").prisma);
 module.exports = app;

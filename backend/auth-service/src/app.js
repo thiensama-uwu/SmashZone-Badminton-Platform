@@ -16,4 +16,19 @@ const app = createServiceApp({
 
 app.set("defaultPort", config.port);
 
+const { createBroker } = require("../../shared/lib/broker");
+const { OutboxWorker } = require("../../shared/lib/outbox-worker");
+createBroker({
+  amqpUrl: config.amqpUrl,
+  serviceName: config.serviceName,
+  logger: config.logger,
+})
+  .then((broker) => {
+    app.set("broker", broker);
+    new OutboxWorker({ repository, broker, logger: config.logger }).start();
+  })
+  .catch((error) =>
+    config.logger.error("Auth broker failed", { reason: error.message }),
+  );
+app.set("database", require("./data/prisma").prisma);
 module.exports = app;

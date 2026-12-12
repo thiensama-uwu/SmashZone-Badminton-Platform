@@ -1,4 +1,4 @@
-﻿self.addEventListener("push", (event) => {
+self.addEventListener("push", (event) => {
   let data = { title: "SmashZone", body: "Bạn có thông báo mới." };
   try {
     data = event.data.json();
@@ -19,6 +19,5 @@
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const url = event.notification.data?.url || "/";
-  event.waitUntil(clients.openWindow(url));
+  event.waitUntil(self.clients.openWindow(url));
 });
-

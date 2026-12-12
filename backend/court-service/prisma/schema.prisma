@@ -9,6 +9,7 @@ datasource db {
 }
 
 model Court {
+  version Int @default(1)
   id             String              @id @default(cuid())
   branchId       String              @map("branch_id")
   name           String
@@ -76,6 +77,10 @@ model Policy {
 }
 
 model CourtOutboxEvent {
+  claimedBy String? @map("claimed_by")
+  lockedUntil DateTime? @map("locked_until")
+  attempts Int @default(0)
+  nextAttemptAt DateTime @default(now()) @map("next_attempt_at")
   id            String    @id @default(cuid())
   eventId       String    @unique @map("event_id")
   eventType     String    @map("event_type")
@@ -90,3 +95,23 @@ model CourtOutboxEvent {
   @@map("outbox_events")
 }
 
+
+model MessageInbox {
+  id String @id @default(cuid())
+  consumer String
+  eventId String @map("event_id")
+  processedAt DateTime @default(now()) @map("processed_at")
+  @@unique([consumer, eventId])
+  @@map("message_inbox")
+}
+model IdempotencyRecord {
+  id String @id @default(cuid())
+  userId String @map("user_id")
+  operation String
+  key String
+  requestHash String @map("request_hash")
+  response Json
+  createdAt DateTime @default(now()) @map("created_at")
+  @@unique([userId, operation, key])
+  @@map("idempotency_records")
+}

@@ -1,25 +1,46 @@
-import { useState, useEffect } from 'react';
-import { Link, useParams, useNavigate } from 'react-router-dom';
-import { MapPin, Star, Wifi, Car, ShirtIcon, Coffee, Wind, Lightbulb, Clock, CalendarSync, ChevronRight, X, ZoomIn, ZoomOut, Plus, Minus } from 'lucide-react';
-import { courtsApi } from '../../api/courts';
-import { CourtMap } from '../../components/shared/MapComponent';
+import { useState, useEffect } from "react";
+import { Link, useParams, useNavigate } from "react-router-dom";
+import {
+  MapPin,
+  Star,
+  Wifi,
+  Car,
+  ShirtIcon,
+  Coffee,
+  Wind,
+  Lightbulb,
+  Clock,
+  CalendarSync,
+  ChevronRight,
+  X,
+  ZoomIn,
+  ZoomOut,
+  Plus,
+  Minus,
+} from "lucide-react";
+import { courtsApi } from "../../api/courts";
+import { CourtMap } from "../../components/shared/MapComponent";
 
 const amenities = [
-  { icon: Wifi, label: 'WiFi' },
-  { icon: Car, label: 'Bãi đỗ xe' },
-  { icon: ShirtIcon, label: 'Phòng thay đồ' },
-  { icon: Coffee, label: 'Căng tin' },
-  { icon: Wind, label: 'Máy lạnh' },
-  { icon: Lightbulb, label: 'Đèn LED' },
+  { icon: Wifi, label: "WiFi" },
+  { icon: Car, label: "Bãi đỗ xe" },
+  { icon: ShirtIcon, label: "Phòng thay đồ" },
+  { icon: Coffee, label: "Căng tin" },
+  { icon: Wind, label: "Máy lạnh" },
+  { icon: Lightbulb, label: "Đèn LED" },
 ];
 
 const BRANCH_LOCATION_MAP = {
-  branch_hcm_1: 'Đà Nẵng',
-  branch_dn_1: 'Đà Nẵng',
-  branch_hn_1: 'Hà Nội',
+  branch_hcm_1: "Đà Nẵng",
+  branch_dn_1: "Đà Nẵng",
+  branch_hn_1: "Hà Nội",
 };
-const STATUS_MAP = { ACTIVE: 'Đang hoạt động', INACTIVE: 'Tạm nghỉ', MAINTENANCE: 'Bảo trì' };
-const DEFAULT_IMAGE = '/courts/default-court.svg';
+const STATUS_MAP = {
+  ACTIVE: "Đang hoạt động",
+  INACTIVE: "Tạm nghỉ",
+  MAINTENANCE: "Bảo trì",
+};
+const DEFAULT_IMAGE = "/courts/default-court.svg";
 
 export default function CourtDetailPage() {
   const { slug } = useParams();
@@ -27,12 +48,15 @@ export default function CourtDetailPage() {
   const [courtData, setCourtData] = useState(null);
   const [timeSlots, setTimeSlots] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
+  const [selectedDate, setSelectedDate] = useState(
+    new Date().toISOString().split("T")[0],
+  );
   const [fullscreenImage, setFullscreenImage] = useState(null);
   const [zoomLevel, setZoomLevel] = useState(1);
 
   useEffect(() => {
-    courtsApi.get(slug)
+    courtsApi
+      .get(slug)
       .then((c) => {
         const policy = c.policies?.[0] || {};
         // Build images array: first image is banner, rest are thumbnails
@@ -46,15 +70,26 @@ export default function CourtDetailPage() {
 
         setCourtData({
           ...c,
-          locationLabel: BRANCH_LOCATION_MAP[c.branchId] || 'Đà Nẵng',
+          locationLabel: BRANCH_LOCATION_MAP[c.branchId] || "Đà Nẵng",
           statusLabel: STATUS_MAP[c.status] || c.status,
-          location: c.description || '',
-          price: c.priceSchedules?.[0]?.price?.toLocaleString('vi-VN') || c.defaultPrice?.toLocaleString('vi-VN') || '—',
+          location: c.description || "",
+          price:
+            c.priceSchedules?.[0]?.price?.toLocaleString("vi-VN") ||
+            c.defaultPrice?.toLocaleString("vi-VN") ||
+            "—",
           bannerImage: allImages[0],
           thumbnailImages: allImages.slice(1, 5), // up to 4 thumbnails
           policies: [
-            { icon: Clock, title: `Hoàn tiền trước ${policy.refundBeforeHours || 24}h`, desc: `Hủy trước ${policy.refundBeforeHours || 24}h được hoàn ${policy.refundPercent || 100}%.` },
-            { icon: CalendarSync, title: `Đổi lịch trước ${policy.rescheduleBeforeHours || 6}h`, desc: `Đổi lịch trước giờ chơi ${policy.rescheduleBeforeHours || 6} tiếng.` },
+            {
+              icon: Clock,
+              title: `Hoàn tiền trước ${policy.refundBeforeHours || 24}h`,
+              desc: `Hủy trước ${policy.refundBeforeHours || 24}h được hoàn ${policy.refundPercent || 100}%.`,
+            },
+            {
+              icon: CalendarSync,
+              title: `Đổi lịch trước ${policy.rescheduleBeforeHours || 6}h`,
+              desc: `Đổi lịch trước giờ chơi ${policy.rescheduleBeforeHours || 6} tiếng.`,
+            },
           ],
           hasTimeSlots: !!(c.priceSchedules && c.priceSchedules.length > 0),
         });
@@ -65,15 +100,22 @@ export default function CourtDetailPage() {
 
   useEffect(() => {
     if (!courtData?.id) return;
-    courtsApi.getAvailability(courtData.id, selectedDate)
+    courtsApi
+      .getAvailability(courtData.id, selectedDate)
       .then((data) => {
-        const slots = data.slots || data.items || (Array.isArray(data) ? data : []);
-        setTimeSlots(slots.map((s) => ({
-          time: `${s.startTime} - ${s.endTime}`,
-          startTime: s.startTime,
-          endTime: s.endTime,
-          status: s.status === 'AVAILABLE' || s.status === 'available' ? 'available' : 'booked',
-        })));
+        const slots =
+          data.slots || data.items || (Array.isArray(data) ? data : []);
+        setTimeSlots(
+          slots.map((s) => ({
+            time: `${s.startTime} - ${s.endTime}`,
+            startTime: s.startTime,
+            endTime: s.endTime,
+            status:
+              s.status === "AVAILABLE" || s.status === "available"
+                ? "available"
+                : "booked",
+          })),
+        );
       })
       .catch(() => setTimeSlots([]));
   }, [courtData?.id, selectedDate]);
@@ -93,7 +135,12 @@ export default function CourtDetailPage() {
     return (
       <div className="text-center py-20">
         <p className="text-on-surface-variant text-lg">Không tìm thấy sân.</p>
-        <Link to="/courts" className="mt-4 inline-block text-primary font-medium hover:underline">Quay lại danh sách</Link>
+        <Link
+          to="/courts"
+          className="mt-4 inline-block text-primary font-medium hover:underline"
+        >
+          Quay lại danh sách
+        </Link>
       </div>
     );
   }
@@ -133,9 +180,13 @@ export default function CourtDetailPage() {
       <div className="bg-surface-soft border-b border-hairline">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-3.5">
           <nav className="flex items-center gap-1.5 text-xs text-muted">
-            <Link to="/" className="hover:text-ink transition-colors">Trang chủ</Link>
+            <Link to="/" className="hover:text-ink transition-colors">
+              Trang chủ
+            </Link>
             <ChevronRight size={13} />
-            <Link to="/courts" className="hover:text-ink transition-colors">Danh sách sân</Link>
+            <Link to="/courts" className="hover:text-ink transition-colors">
+              Danh sách sân
+            </Link>
             <ChevronRight size={13} />
             <span className="text-ink font-semibold">{courtData.name}</span>
           </nav>
@@ -165,7 +216,9 @@ export default function CourtDetailPage() {
                   >
                     <Minus size={15} className="text-ink" />
                   </button>
-                  <span className="text-white text-xs font-semibold w-8 text-center">{Math.round(zoomLevel * 100)}%</span>
+                  <span className="text-white text-xs font-semibold w-8 text-center">
+                    {Math.round(zoomLevel * 100)}%
+                  </span>
                   <button
                     onClick={() => setZoomLevel(Math.min(2, zoomLevel + 0.25))}
                     disabled={zoomLevel >= 2}
@@ -181,11 +234,15 @@ export default function CourtDetailPage() {
             {thumbnails.map((thumb, i) => (
               <div
                 key={i}
-                className={`rounded-xl overflow-hidden aspect-[4/3] relative group border border-hairline ${thumb ? 'cursor-pointer' : 'bg-surface-soft'}`}
+                className={`rounded-xl overflow-hidden aspect-[4/3] relative group border border-hairline ${thumb ? "cursor-pointer" : "bg-surface-soft"}`}
                 onClick={() => thumb && setFullscreenImage(thumb)}
               >
                 {thumb ? (
-                  <img src={thumb} alt={`Ảnh sân ${i + 1}`} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                  <img
+                    src={thumb}
+                    alt={`Ảnh sân ${i + 1}`}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                  />
                 ) : (
                   <div className="w-full h-full flex items-center justify-center text-muted text-xs">
                     Chưa có ảnh
@@ -210,7 +267,9 @@ export default function CourtDetailPage() {
                   {courtData.statusLabel}
                 </span>
               </div>
-              <h1 className="text-2xl sm:text-3xl font-bold text-ink tracking-tight">{courtData.name}</h1>
+              <h1 className="text-2xl sm:text-3xl font-bold text-ink tracking-tight">
+                {courtData.name}
+              </h1>
               <div className="flex flex-wrap items-center gap-4 mt-2.5">
                 <div className="flex items-center gap-1">
                   <Star size={15} className="fill-ink text-ink" />
@@ -225,14 +284,22 @@ export default function CourtDetailPage() {
 
             {/* Description */}
             <div className="pt-6 border-t border-hairline">
-              <h2 className="text-lg font-semibold text-ink mb-2.5">Giới thiệu về sân</h2>
-              <p className="text-body text-sm leading-relaxed">{courtData.description || courtData.location || 'Sân cầu lông đạt chuẩn thi đấu, mặt thảm chống trượt cao cấp.'}</p>
+              <h2 className="text-lg font-semibold text-ink mb-2.5">
+                Giới thiệu về sân
+              </h2>
+              <p className="text-body text-sm leading-relaxed">
+                {courtData.description ||
+                  courtData.location ||
+                  "Sân cầu lông đạt chuẩn thi đấu, mặt thảm chống trượt cao cấp."}
+              </p>
             </div>
 
             {/* Address */}
             {courtData.address && (
               <div className="pt-6 border-t border-hairline">
-                <h2 className="text-lg font-semibold text-ink mb-2.5">Vị trí địa chỉ</h2>
+                <h2 className="text-lg font-semibold text-ink mb-2.5">
+                  Vị trí địa chỉ
+                </h2>
                 <div className="flex items-start gap-2 text-body text-sm">
                   <MapPin size={16} className="shrink-0 mt-0.5 text-primary" />
                   <p className="leading-relaxed">{courtData.address}</p>
@@ -242,31 +309,45 @@ export default function CourtDetailPage() {
 
             {/* Amenities */}
             <div className="pt-6 border-t border-hairline">
-              <h2 className="text-lg font-semibold text-ink mb-4">Tiện ích đi kèm</h2>
+              <h2 className="text-lg font-semibold text-ink mb-4">
+                Tiện ích đi kèm
+              </h2>
               <div className="grid grid-cols-3 md:grid-cols-6 gap-3">
                 {amenities.map((a, i) => (
-                  <div key={i} className="flex flex-col items-center gap-2 p-3.5 rounded-xl bg-surface-soft border border-hairline-soft">
+                  <div
+                    key={i}
+                    className="flex flex-col items-center gap-2 p-3.5 rounded-xl bg-surface-soft border border-hairline-soft"
+                  >
                     <div className="w-9 h-9 rounded-full bg-white flex items-center justify-center text-primary shadow-xs">
                       <a.icon size={18} />
                     </div>
-                    <span className="text-xs font-medium text-ink">{a.label}</span>
+                    <span className="text-xs font-medium text-ink">
+                      {a.label}
+                    </span>
                   </div>
                 ))}
               </div>
             </div>
 
             {/* Map Location */}
-            {courtData.latitude && courtData.longitude ? (
+            {Number.isFinite(courtData.latitude) &&
+            Number.isFinite(courtData.longitude) ? (
               <div className="pt-6 border-t border-hairline">
-                <h2 className="text-lg font-semibold text-ink mb-3">Bản đồ vị trí</h2>
+                <h2 className="text-lg font-semibold text-ink mb-3">
+                  Bản đồ vị trí
+                </h2>
                 <CourtMap court={courtData} />
               </div>
             ) : courtData.address ? (
               <div className="pt-6 border-t border-hairline">
-                <h2 className="text-lg font-semibold text-ink mb-3">Vị trí trên bản đồ</h2>
+                <h2 className="text-lg font-semibold text-ink mb-3">
+                  Vị trí trên bản đồ
+                </h2>
                 <div className="bg-surface-soft rounded-xl p-6 text-center text-muted border border-hairline text-sm">
                   <p>Bản đồ sẽ hiển thị khi sân có tọa độ GPS chính xác.</p>
-                  <p className="text-xs mt-1 text-ink font-medium">Địa chỉ: {courtData.address}</p>
+                  <p className="text-xs mt-1 text-ink font-medium">
+                    Địa chỉ: {courtData.address}
+                  </p>
                 </div>
               </div>
             ) : null}
@@ -278,7 +359,9 @@ export default function CourtDetailPage() {
               {/* Nightly/Hourly Price */}
               <div className="flex items-baseline justify-between pb-4 mb-4 border-b border-hairline">
                 <div>
-                  <span className="text-2xl font-bold text-ink">{courtData.price}đ</span>
+                  <span className="text-2xl font-bold text-ink">
+                    {courtData.price}đ
+                  </span>
                   <span className="text-xs text-muted"> / giờ</span>
                 </div>
                 <div className="flex items-center gap-1 text-xs font-semibold text-ink">
@@ -296,7 +379,7 @@ export default function CourtDetailPage() {
                   type="date"
                   value={selectedDate}
                   onChange={(e) => setSelectedDate(e.target.value)}
-                  min={new Date().toISOString().split('T')[0]}
+                  min={new Date().toISOString().split("T")[0]}
                   className="w-full h-11 px-3.5 rounded-lg bg-surface-soft border border-hairline text-ink text-sm focus:outline-none focus:border-ink transition-colors"
                 />
               </div>
@@ -314,11 +397,11 @@ export default function CourtDetailPage() {
                   {timeSlots.map((slot, i) => (
                     <button
                       key={i}
-                      disabled={slot.status === 'booked'}
+                      disabled={slot.status === "booked"}
                       className={`px-2.5 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                        slot.status === 'booked'
-                          ? 'bg-surface-container text-muted cursor-not-allowed line-through'
-                          : 'bg-surface-soft text-ink hover:border-ink border border-hairline hover:bg-surface-container'
+                        slot.status === "booked"
+                          ? "bg-surface-container text-muted cursor-not-allowed line-through"
+                          : "bg-surface-soft text-ink hover:border-ink border border-hairline hover:bg-surface-container"
                       }`}
                     >
                       {slot.time}
@@ -329,7 +412,11 @@ export default function CourtDetailPage() {
 
               {/* Reserve CTA */}
               <button
-                onClick={() => navigate('/customer/booking', { state: { courtId: courtData.id } })}
+                onClick={() =>
+                  navigate("/customer/booking", {
+                    state: { courtId: courtData.id },
+                  })
+                }
                 className="w-full h-12 flex items-center justify-center rounded-lg font-semibold text-sm text-white bg-primary hover:bg-primary-active transition-colors shadow-ambient btn-press cursor-pointer"
               >
                 Đặt sân ngay
@@ -353,7 +440,9 @@ export default function CourtDetailPage() {
                 </div>
                 <div>
                   <h4 className="font-semibold text-sm text-ink">{p.title}</h4>
-                  <p className="text-xs text-muted mt-1 leading-relaxed">{p.desc}</p>
+                  <p className="text-xs text-muted mt-1 leading-relaxed">
+                    {p.desc}
+                  </p>
                 </div>
               </div>
             ))}

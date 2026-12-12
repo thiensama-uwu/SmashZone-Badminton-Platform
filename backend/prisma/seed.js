@@ -5,6 +5,7 @@ const { prisma: bookingPrisma } = require("../booking-service/src/data/prisma");
 const { prisma: paymentPrisma } = require("../payment-service/src/data/prisma");
 const { hashPassword } = require("../shared/utils/password");
 const { assertSeedAllowed } = require("./seed-guard");
+const { enqueue } = require("../shared/lib/db-messaging");
 
 const clients = {
   auth: authPrisma,
@@ -36,50 +37,90 @@ async function main() {
   const adminPassword = await hashPassword("Password@123");
   const staffPassword = await hashPassword("Password@123");
 
-  const admin = await authPrisma.authUser.upsert({
-    where: { email: "admin@badminton.local" },
-    update: { passwordHash: adminPassword },
-    create: {
-      email: "admin@badminton.local",
-      passwordHash: adminPassword,
-      userRoles: {
-        create: [{ roleId: roleAdmin.id }],
+  const admin = await authPrisma.$transaction(async (tx) => {
+    const user = await tx.authUser.upsert({
+      where: { email: "admin@badminton.local" },
+      update: { passwordHash: adminPassword },
+      create: {
+        email: "admin@badminton.local",
+        passwordHash: adminPassword,
+        userRoles: {
+          create: [{ roleId: roleAdmin.id }],
+        },
       },
-    },
-    include: { userRoles: true },
-  });
-
-  const staff = await authPrisma.authUser.upsert({
-    where: { email: "staff@badminton.local" },
-    update: { passwordHash: staffPassword },
-    create: {
-      email: "staff@badminton.local",
-      passwordHash: staffPassword,
-      userRoles: {
-        create: [{ roleId: roleStaff.id }],
-      },
-    },
-    include: { userRoles: true },
-  });
-
-  await userPrisma.userProfile.upsert({
-    where: { userId: admin.id },
-    update: {},
-    create: {
-      userId: admin.id,
-      email: admin.email,
+      include: { userRoles: true },
+    });
+    await enqueue(tx, "authOutboxEvent", "auth.user_created", user.id, {
+      userId: user.id,
+      email: user.email,
       fullName: "System Admin",
-    },
+      roles: ["admin"],
+      version: user.version,
+      createdAt: user.createdAt,
+    });
+    return user;
   });
 
-  await userPrisma.userProfile.upsert({
-    where: { userId: staff.id },
-    update: {},
-    create: {
-      userId: staff.id,
-      email: staff.email,
+  const staff = await authPrisma.$transaction(async (tx) => {
+    const user = await tx.authUser.upsert({
+      where: { email: "staff@badminton.local" },
+      update: { passwordHash: staffPassword },
+      create: {
+        email: "staff@badminton.local",
+        passwordHash: staffPassword,
+        userRoles: {
+          create: [{ roleId: roleStaff.id }],
+        },
+      },
+      include: { userRoles: true },
+    });
+    await enqueue(tx, "authOutboxEvent", "auth.user_created", user.id, {
+      userId: user.id,
+      email: user.email,
       fullName: "Court Staff",
-    },
+      roles: ["staff"],
+      version: user.version,
+      createdAt: user.createdAt,
+    });
+    return user;
+  });
+
+  await userPrisma.$transaction(async (tx) => {
+    const profile = await tx.userProfile.upsert({
+      where: { userId: admin.id },
+      update: {},
+      create: {
+        userId: admin.id,
+        email: admin.email,
+        fullName: "System Admin",
+      },
+    });
+    await enqueue(
+      tx,
+      "userOutboxEvent",
+      "user.profile_created",
+      profile.userId,
+      profile,
+    );
+  });
+
+  await userPrisma.$transaction(async (tx) => {
+    const profile = await tx.userProfile.upsert({
+      where: { userId: staff.id },
+      update: {},
+      create: {
+        userId: staff.id,
+        email: staff.email,
+        fullName: "Court Staff",
+      },
+    });
+    await enqueue(
+      tx,
+      "userOutboxEvent",
+      "user.profile_created",
+      profile.userId,
+      profile,
+    );
   });
 
   // Đã vô hiệu hóa việc xóa dữ liệu cũ để bảo toàn dữ liệu thêm mới qua UI
@@ -95,7 +136,7 @@ async function main() {
       surface: "PVC",
       imageUrl: "/courts/quan-khu-5.svg",
       price: 110000,
-      peakPrice: 140000
+      peakPrice: 140000,
     },
     {
       id: "court_celadon",
@@ -105,7 +146,7 @@ async function main() {
       surface: "wood",
       imageUrl: "/courts/chi-lang.svg",
       price: 120000,
-      peakPrice: 150000
+      peakPrice: 150000,
     },
     {
       id: "court_lananh",
@@ -115,105 +156,118 @@ async function main() {
       surface: "plastic",
       imageUrl: "/courts/son-tra.svg",
       price: 100000,
-      peakPrice: 130000
+      peakPrice: 130000,
     },
     {
       id: "court_phutho",
       slug: "nha-thi-dau-tien-son-da-nang",
       name: "Nhà Thi Đấu Tiên Sơn Đà Nẵng",
-      description: "01 Phan Đăng Lưu, P. Hòa Cường Bắc, Q. Hải Châu, TP. Đà Nẵng",
+      description:
+        "01 Phan Đăng Lưu, P. Hòa Cường Bắc, Q. Hải Châu, TP. Đà Nẵng",
       surface: "PVC",
       imageUrl: "/courts/tien-son.svg",
       price: 130000,
-      peakPrice: 160000
-    }
+      peakPrice: 160000,
+    },
   ];
 
-  const slotSeeds = [
-    { id: "slot_1000", startTime: "10:00", endTime: "11:00" },
-    { id: "slot_1100", startTime: "11:00", endTime: "12:00" },
-    { id: "slot_1200", startTime: "12:00", endTime: "13:00" },
-    { id: "slot_1300", startTime: "13:00", endTime: "14:00" },
-    { id: "slot_1400", startTime: "14:00", endTime: "15:00" },
-    { id: "slot_1500", startTime: "15:00", endTime: "16:00" },
-    { id: "slot_0600", startTime: "06:00", endTime: "07:00" },
-    { id: "slot_0700", startTime: "07:00", endTime: "08:00" },
-    { id: "slot_0800", startTime: "08:00", endTime: "09:00" },
-    { id: "slot_1700", startTime: "17:00", endTime: "18:00" },
-    { id: "slot_1800", startTime: "18:00", endTime: "19:00" },
-    { id: "slot_1900", startTime: "19:00", endTime: "20:00" },
-    { id: "slot_2000", startTime: "20:00", endTime: "21:00" },
-    { id: "slot_2100", startTime: "21:00", endTime: "22:00" },
-  ];
+  const slotSeeds = Array.from({ length: 32 }, (_, i) => {
+    const m = 360 + i * 30;
+    const hm = (n) =>
+      String(Math.floor(n / 60)).padStart(2, "0") +
+      ":" +
+      String(n % 60).padStart(2, "0");
+    return {
+      id: "slot_" + hm(m).replace(":", ""),
+      startTime: hm(m),
+      endTime: hm(m + 30),
+    };
+  });
 
   for (const c of courtsData) {
-    const court = await courtPrisma.court.upsert({
-      where: { id: c.id },
-      update: {},
-      create: {
-        id: c.id,
-        branchId: "branch_hcm_1",
-        name: c.name,
-        slug: c.slug,
-        description: c.description,
-        surface: c.surface,
-        imageUrl: c.imageUrl,
-        status: "ACTIVE",
-      },
-    });
-
-    for (const slot of slotSeeds) {
-      await courtPrisma.courtSlotTemplate.upsert({
-        where: { id: `${c.id}_${slot.id}` },
+    await courtPrisma.$transaction(async (tx) => {
+      const court = await tx.court.upsert({
+        where: { id: c.id },
         update: {},
         create: {
-          id: `${c.id}_${slot.id}`,
-          courtId: court.id,
-          startTime: slot.startTime,
-          endTime: slot.endTime,
+          id: c.id,
+          branchId: "branch_hcm_1",
+          ...Object.fromEntries(
+            Object.entries(
+              require("./demo-courts").find((d) => d.id === c.id),
+            ).filter(([key]) => !["legacyName"].includes(key)),
+          ),
+          slug: c.slug,
+          description:
+            "Sân giả lập phục vụ demo; không đại diện cho cơ sở kinh doanh ngoài đời.",
+          surface: c.surface,
+          imageUrl: "/courts/default-court.svg",
+          status: "ACTIVE",
         },
       });
-    }
 
-    await courtPrisma.priceSchedule.upsert({
-      where: { id: `price_default_${c.id}` },
-      update: {},
-      create: {
-        id: `price_default_${c.id}`,
-        courtId: court.id,
-        type: "default",
-        priority: 1,
-        price: c.price,
-        dates: [],
-      },
-    });
+      for (const slot of slotSeeds) {
+        await tx.courtSlotTemplate.upsert({
+          where: { id: `${c.id}_${slot.id}` },
+          update: {},
+          create: {
+            id: `${c.id}_${slot.id}`,
+            courtId: court.id,
+            startTime: slot.startTime,
+            endTime: slot.endTime,
+          },
+        });
+      }
 
-    await courtPrisma.priceSchedule.upsert({
-      where: { id: `price_peak_${c.id}` },
-      update: {},
-      create: {
-        id: `price_peak_${c.id}`,
-        courtId: court.id,
-        type: "peak-hour",
-        priority: 5,
-        price: c.peakPrice,
-        startTime: "17:00",
-        endTime: "22:00",
-        dates: [],
-      },
-    });
+      await tx.priceSchedule.upsert({
+        where: { id: `price_default_${c.id}` },
+        update: {},
+        create: {
+          id: `price_default_${c.id}`,
+          courtId: court.id,
+          type: "default",
+          priority: 1,
+          price: c.price,
+          dates: [],
+        },
+      });
 
-    await courtPrisma.policy.upsert({
-      where: { id: `policy_${c.id}` },
-      update: {},
-      create: {
-        id: `policy_${c.id}`,
+      await tx.priceSchedule.upsert({
+        where: { id: `price_peak_${c.id}` },
+        update: {},
+        create: {
+          id: `price_peak_${c.id}`,
+          courtId: court.id,
+          type: "peak-hour",
+          priority: 5,
+          price: c.peakPrice,
+          startTime: "17:00",
+          endTime: "22:00",
+          dates: [],
+        },
+      });
+
+      await tx.policy.upsert({
+        where: { id: `policy_${c.id}` },
+        update: {},
+        create: {
+          id: `policy_${c.id}`,
+          courtId: court.id,
+          depositPercent: 50,
+          refundBeforeHours: 24,
+          refundPercent: 100,
+          rescheduleBeforeHours: 6,
+        },
+      });
+      const snapshot = await tx.court.findUnique({
+        where: { id: court.id },
+        include: { policy: true, priceSchedules: true },
+      });
+      await enqueue(tx, "courtOutboxEvent", "court.created", court.id, {
         courtId: court.id,
-        depositPercent: 50,
-        refundBeforeHours: 24,
-        refundPercent: 100,
-        rescheduleBeforeHours: 6,
-      },
+        version: snapshot.version,
+        court: snapshot,
+      });
     });
   }
 

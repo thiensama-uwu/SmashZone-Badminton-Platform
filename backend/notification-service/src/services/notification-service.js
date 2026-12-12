@@ -9,12 +9,10 @@ const CUSTOMER_EVENT_TYPES = new Set([
   "payment.failed",
   "booking.expired",
   "booking.reminder",
+  "booking.reschedule_failed",
 ]);
 
-const STAFF_EVENT_TYPES = new Set([
-  "booking.created",
-  "booking.confirmed",
-]);
+const STAFF_EVENT_TYPES = new Set(["booking.created", "booking.confirmed"]);
 
 function formatMoney(value) {
   if (typeof value !== "number" || Number.isNaN(value)) return null;
@@ -54,7 +52,12 @@ class NotificationService {
   }
 
   async _fetchBookingBrief(bookingId, payload) {
-    if (payload?.bookingCode && payload?.date && payload?.startTime && payload?.endTime) {
+    if (
+      payload?.bookingCode &&
+      payload?.date &&
+      payload?.startTime &&
+      payload?.endTime
+    ) {
       return {
         id: bookingId,
         userId: payload.userId || null,
@@ -70,87 +73,56 @@ class NotificationService {
       return await requestJson(
         "GET",
         `${this.config.bookingServiceUrl}/internal/bookings/${bookingId}`,
-        { headers: { "x-internal-token": this.config.internalServiceToken } }
+        { headers: { "x-internal-token": this.config.internalServiceToken } },
       );
     } catch (error) {
-      this.config.logger.warn("Booking brief fetch skipped", { bookingId, reason: error.message });
-      return null;
+      this.config.logger.warn("Booking brief fetch skipped", {
+        bookingId,
+        reason: error.message,
+      });
+      throw error;
     }
   }
 
   async _fetchStaffUserIds() {
-    try {
-      const res = await requestJson(
-        "GET",
-        `${this.config.authServiceUrl}/internal/users/staff-ids`,
-        { headers: { "x-internal-token": this.config.internalServiceToken } }
-      );
-      return res.items || [];
-    } catch (error) {
-      this.config.logger.warn("Staff IDs fetch skipped", { reason: error.message });
-      return [];
-    }
+    const res = await requestJson(
+      "GET",
+      this.config.authServiceUrl + "/internal/users/staff-ids",
+      { headers: { "x-internal-token": this.config.internalServiceToken } },
+    );
+    return res.items || [];
   }
-
   async dispatchFromEvent(event) {
-    const isCustomerEvent = CUSTOMER_EVENT_TYPES.has(event.event_type);
-    const isStaffEvent = STAFF_EVENT_TYPES.has(event.event_type);
-
-    if (!isCustomerEvent && !isStaffEvent) {
-      return;
+    const customer = CUSTOMER_EVENT_TYPES.has(event.event_type),
+      staff = STAFF_EVENT_TYPES.has(event.event_type);
+    if (!customer && !staff) return;
+    const id =
+      event.payload?.bookingId ||
+      (event.event_type.startsWith("booking.") ? event.aggregate_id : null);
+    const booking = id
+      ? await this._fetchBookingBrief(id, event.payload)
+      : null;
+    const recipients = [];
+    if (customer) {
+      const userId = event.payload?.userId || booking?.userId;
+      if (userId) recipients.push(userId);
     }
-
-    const inferredBookingId = event.payload?.bookingId || (event.event_type.startsWith("booking.") ? event.aggregate_id : null);
-    const booking = inferredBookingId ? await this._fetchBookingBrief(inferredBookingId, event.payload) : null;
-    
-    // Determine target user IDs
-    let targetUserIds = [];
-    if (isCustomerEvent) {
-      const uId = event.payload?.userId || booking?.userId;
-      if (uId) targetUserIds.push(uId);
-    }
-    if (isStaffEvent) {
-      const staffIds = await this._fetchStaffUserIds();
-      targetUserIds = [...new Set([...targetUserIds, ...staffIds])];
-    }
-
-    if (targetUserIds.length === 0) {
-      return;
-    }
-
-    const enrichedPayload = {
-      ...(event.payload || {}),
-      bookingId: event.payload?.bookingId || booking?.id || null,
+    if (staff) recipients.push(...(await this._fetchStaffUserIds()));
+    const payload = {
+      ...event.payload,
+      bookingId: id,
       bookingCode: booking?.bookingCode || null,
       date: booking?.date || null,
       startTime: booking?.startTime || null,
       endTime: booking?.endTime || null,
-      totalAmount: event.payload?.totalAmount || booking?.totalAmount || null,
+      totalAmount: event.payload?.totalAmount ?? booking?.totalAmount ?? null,
     };
-    const message = this.buildMessage(event, booking, enrichedPayload);
-
-    for (const userId of targetUserIds) {
-      const dedupKey = `${userId}:${event.event_type}:${event.aggregate_id}:v2`; // bumped version to v2
-      if (await this.repository.hasDedup(dedupKey)) {
-        continue;
-      }
-
-      const subscription = await this.repository.getSubscription(userId);
-      const channel = subscription ? "web-push" : "in-app";
-      const log = await this.repository.createLog({
-        userId,
-        eventType: event.event_type,
-        aggregateId: event.aggregate_id,
-        channel,
-        message,
-        payload: enrichedPayload,
-        dedupKey,
-        correlationId: event.correlation_id,
-      });
-
-      await this.repository.addAttempt({ notificationId: log.id, attempt: 1, status: "SENT", nextRetryAt: null });
-      this.config.logger.info("Notification dispatched", { notificationId: log.id, userId, eventType: event.event_type });
-    }
+    return this.repository.dispatch(
+      event,
+      recipients,
+      this.buildMessage(event, booking, payload),
+      payload,
+    );
   }
 
   buildMessage(event, booking, payload) {
@@ -210,12 +182,16 @@ class NotificationService {
         return bookingInfo
           ? `Giữ chỗ đã hết hạn do quá thời gian thanh toán. ${bookingInfo}.`
           : "Giữ chỗ đã hết hạn do quá thời gian thanh toán.";
+      case "booking.reschedule_failed":
+        return "Yêu cầu đổi lịch đã hủy hoặc hết hạn. Lịch cũ của bạn vẫn được giữ nguyên.";
       case "booking.created":
         return bookingInfo
           ? `Có đơn đặt sân mới đang chờ xác nhận: ${bookingInfo}.`
           : "Có đơn đặt sân mới đang chờ xác nhận và thanh toán.";
       case "booking.reminder": {
-        const courtLabel = payload?.courtName ? ` tại ${payload.courtName}` : "";
+        const courtLabel = payload?.courtName
+          ? ` tại ${payload.courtName}`
+          : "";
         return bookingInfo
           ? `Nhắc lịch sắp tới${courtLabel}: ${bookingInfo}.`
           : `Bạn có lịch chơi cầu lông sắp diễn ra${courtLabel}.`;

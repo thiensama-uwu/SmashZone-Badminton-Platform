@@ -1,238 +1,232 @@
-const defaultConfig = require("../config");
+const { AppError } = require("../../../shared/lib/errors");
 const { requestJson } = require("../../../shared/lib/http-client");
-
-const VN_TIMEZONE = "Asia/Ho_Chi_Minh";
-
-function formatDateTime(value) {
-  if (!value) return "";
-  return new Intl.DateTimeFormat("vi-VN", {
-    timeZone: VN_TIMEZONE,
+const { ReportRepository } = require("../repositories/report-repository");
+const defaultConfig = require("../config");
+const SETTLED = new Set(["COMPLETED", "PARTIALLY_REFUNDED", "REFUNDED"]);
+const ymd = (value) =>
+  new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Ho_Chi_Minh",
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
   }).format(new Date(value));
-}
-
-function formatCustomer(booking, profileMap) {
-  if (!booking) return "";
-  if (booking.origin === "staff_manual") {
-    return booking.paymentScenario?.manualCustomerName || "Vãng lai";
+const formatDateTime = (value) =>
+  value
+    ? new Date(value).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })
+    : "";
+function periodOf(value, groupBy) {
+  const date = ymd(value);
+  if (groupBy === "year") return date.slice(0, 4);
+  if (groupBy === "quarter")
+    return `${date.slice(0, 4)}-Q${Math.ceil(Number(date.slice(5, 7)) / 3)}`;
+  if (groupBy === "month") return date.slice(0, 7);
+  if (groupBy === "week") {
+    const day = new Date(`${date}T00:00:00Z`);
+    day.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + 6) % 7));
+    return day.toISOString().slice(0, 10);
   }
-  return profileMap.get(booking.userId) || "";
+  return date;
 }
-
-function toVietnamDateParts(date) {
-  const formatter = new Intl.DateTimeFormat("en-CA", {
-    timeZone: VN_TIMEZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  });
-
-  const parts = formatter.formatToParts(date);
-  const map = {};
-  for (const part of parts) {
-    if (part.type !== "literal") {
-      map[part.type] = part.value;
-    }
-  }
-
-  return {
-    year: map.year,
-    month: map.month,
-    day: map.day,
+function rangeFilter({ from, to } = {}) {
+  for (const value of [from, to])
+    if (
+      value &&
+      (!/^\d{4}-\d{2}-\d{2}$/.test(value) ||
+        Number.isNaN(Date.parse(value)) ||
+        new Date(value + "T00:00:00Z").toISOString().slice(0, 10) !== value)
+    )
+      throw new AppError(400, "INVALID_RANGE", "Khoảng ngày không hợp lệ.");
+  if (from && to && from > to)
+    throw new AppError(
+      400,
+      "INVALID_RANGE",
+      "Ngày bắt đầu phải trước ngày kết thúc.",
+    );
+  return (value) => {
+    if (!value) return false;
+    const date = ymd(value);
+    return (!from || date >= from) && (!to || date <= to);
   };
 }
-
-function buildRangeQuery({ from, to } = {}) {
-  const params = new URLSearchParams();
-  if (from) params.set("from", String(from));
-  if (to) params.set("to", String(to));
-  const qs = params.toString();
-  return qs ? `?${qs}` : "";
-}
-
 class ReportService {
-  constructor({ config } = {}) {
-    this.config = config || defaultConfig;
+  constructor({
+    config = defaultConfig,
+    repository = new ReportRepository(),
+    httpClient = requestJson,
+  } = {}) {
+    this.config = config;
+    this.repository = repository;
+    this.httpClient = httpClient;
+    this.rebuilding = false;
+    this.lastRebuild = null;
   }
-
-  _internalHeaders() {
-    return { "x-internal-token": this.config.internalServiceToken };
+  async financials(query = {}) {
+    const data = await this.repository.read();
+    const inRange = rangeFilter(query);
+    // Original settled charges remain income even after a later refund; refunds are separate cash out.
+    const payments = data.payment.filter(
+      (p) => SETTLED.has(p.status) && inRange(p.paidAt || p.updatedAt),
+    );
+    const refunds = data.refund.filter(
+      (r) => r.status === "SUCCEEDED" && inRange(r.completedAt || r.createdAt),
+    );
+    return { ...data, payments, refunds };
   }
-
-  async getSummary({ from, to } = {}) {
-    const qs = buildRangeQuery({ from, to });
-    const headers = this._internalHeaders();
-
-    const [bookingStats, courtStats, authStats] = await Promise.all([
-      requestJson("GET", `${this.config.bookingServiceUrl}/internal/bookings/stats/summary${qs}`, { headers }),
-      requestJson("GET", `${this.config.courtServiceUrl}/internal/courts/stats/active-count`, { headers }),
-      requestJson("GET", `${this.config.authServiceUrl}/internal/users/count`, { headers }),
-    ]);
-
+  async getSummary(query = {}) {
+    const data = await this.financials(query);
+    const inRange = rangeFilter(query);
+    const bookings = data.booking.filter((b) => inRange(b.createdAt));
     return {
-      totalBookings: bookingStats.totalBookings || 0,
-      confirmedBookings: bookingStats.confirmedBookings || 0,
-      activeCourts: courtStats.activeCourts || 0,
-      totalUsers: authStats.total || 0,
-      totalRevenue: bookingStats.totalRevenue || 0,
+      totalBookings: bookings.length,
+      confirmedBookings: bookings.filter((b) =>
+        ["CONFIRMED", "CHECKED_IN", "COMPLETED"].includes(b.status),
+      ).length,
+      activeCourts: data.court.filter(
+        (c) => c.status === "ACTIVE" && !c.deletedAt && !c.deleted,
+      ).length,
+      totalUsers: data.user.filter((u) => !u.deleted).length,
+      totalRevenue:
+        data.payments.reduce((n, p) => n + p.amount, 0) -
+        data.refunds.reduce((n, r) => n + r.amount, 0),
+      projection: "eventual",
+      lastRebuild: this.lastRebuild,
     };
   }
-
-  async getRevenue({ from, to, groupBy = "day" }) {
-    const qs = buildRangeQuery({ from, to });
-    const headers = this._internalHeaders();
-    const res = await requestJson("GET", `${this.config.bookingServiceUrl}/internal/bookings/revenue${qs}`, { headers });
-    const bookings = res.items || [];
-
-    const grouped = {};
-    for (const b of bookings) {
-      const paymentDate = new Date(b.createdAt);
-      const vnDate = toVietnamDateParts(paymentDate);
-      const monthIndex = Number(vnDate.month) - 1;
-      let key;
-      if (groupBy === "year") {
-        key = vnDate.year;
-      } else if (groupBy === "quarter") {
-        const quarter = Math.floor(monthIndex / 3) + 1;
-        key = `${vnDate.year}-Q${quarter}`;
-      } else if (groupBy === "month") {
-        key = `${vnDate.year}-${vnDate.month}`;
-      } else if (groupBy === "week") {
-        const vnLocalMidnight = new Date(`${vnDate.year}-${vnDate.month}-${vnDate.day}T00:00:00+07:00`);
-        const dayOfWeek = vnLocalMidnight.getUTCDay();
-        const dayOffset = (dayOfWeek + 6) % 7;
-        const weekStart = new Date(vnLocalMidnight);
-        weekStart.setUTCDate(vnLocalMidnight.getUTCDate() - dayOffset);
-        const weekStartVn = toVietnamDateParts(weekStart);
-        key = `${weekStartVn.year}-${weekStartVn.month}-${weekStartVn.day}`;
-      } else {
-        key = `${vnDate.year}-${vnDate.month}-${vnDate.day}`;
-      }
-      if (!grouped[key]) grouped[key] = { period: key, revenue: 0, count: 0 };
-      grouped[key].revenue += b.totalAmount;
-      grouped[key].count += 1;
+  async getRevenue({ from, to, groupBy = "day" } = {}) {
+    if (!["day", "week", "month", "quarter", "year"].includes(groupBy))
+      throw new AppError(400, "INVALID_GROUP", "Cách nhóm không hợp lệ.");
+    const { payments, refunds } = await this.financials({ from, to });
+    const groups = new Map();
+    const entry = (value) => {
+      const period = periodOf(value, groupBy);
+      if (!groups.has(period))
+        groups.set(period, {
+          period,
+          revenue: 0,
+          gross: 0,
+          refunds: 0,
+          count: 0,
+        });
+      return groups.get(period);
+    };
+    for (const p of payments) {
+      const row = entry(p.paidAt || p.updatedAt);
+      row.gross += p.amount;
+      row.revenue += p.amount;
+      row.count++;
     }
-
-    const items = Object.values(grouped).sort((a, b) => a.period.localeCompare(b.period));
-    const totalRevenue = bookings.reduce((s, b) => s + b.totalAmount, 0);
-    const totalCount = bookings.length;
-
-    return { items, totalRevenue, totalCount, groupBy, from: from || null, to: to || null };
+    for (const r of refunds) {
+      const row = entry(r.completedAt || r.createdAt);
+      row.refunds += r.amount;
+      row.revenue -= r.amount;
+    }
+    return {
+      items: [...groups.values()].sort((a, b) =>
+        a.period.localeCompare(b.period),
+      ),
+      totalRevenue:
+        payments.reduce((s, p) => s + p.amount, 0) -
+        refunds.reduce((s, r) => s + r.amount, 0),
+      totalCount: payments.length,
+      groupBy,
+      from: from || null,
+      to: to || null,
+    };
   }
-
-  async getExportData({ from, to } = {}) {
-    const qs = buildRangeQuery({ from, to });
-    const headers = this._internalHeaders();
-
-    const paymentExport = await requestJson(
-      "GET",
-      `${this.config.paymentServiceUrl}/internal/payments/export-data${qs}`,
-      { headers }
-    );
-    const payments = paymentExport.payments || [];
-    const refunds = paymentExport.refunds || [];
-
-    const bookingIds = [...new Set([
-      ...payments.map((payment) => payment.bookingId),
-      ...refunds.map((refund) => refund.bookingId),
-    ].filter(Boolean))];
-
-    const bookingsRes = bookingIds.length
-      ? await requestJson(
-          "GET",
-          `${this.config.bookingServiceUrl}/internal/bookings/batch?ids=${encodeURIComponent(bookingIds.join(","))}`,
-          { headers }
-        )
-      : { items: [] };
-    const bookings = bookingsRes.items || [];
-    const bookingMap = new Map(bookings.map((booking) => [booking.id, booking]));
-
-    const courtIds = [...new Set(bookings.map((booking) => booking.courtId).filter(Boolean))];
-    const userIds = [...new Set(bookings.map((booking) => booking.userId).filter(Boolean))];
-
-    const [courtsRes, profilesRes] = await Promise.all([
-      courtIds.length
-        ? requestJson(
-            "GET",
-            `${this.config.courtServiceUrl}/internal/courts/batch?ids=${encodeURIComponent(courtIds.join(","))}`,
-            { headers }
-          )
-        : { items: [] },
-      userIds.length
-        ? requestJson(
-            "GET",
-            `${this.config.userServiceUrl}/internal/profiles/batch?ids=${encodeURIComponent(userIds.join(","))}`,
-            { headers }
-          )
-        : { items: [] },
-    ]);
-
-    const courtMap = new Map((courtsRes.items || []).map((court) => [court.id, court.name]));
-    const profileMap = new Map((profilesRes.items || []).map((profile) => [profile.userId, profile.fullName]));
-
-    const incomeRows = payments.map((payment) => {
-      const booking = bookingMap.get(payment.bookingId);
+  async getExportData(query = {}) {
+    const data = await this.financials(query);
+    const bookings = new Map(data.booking.map((b) => [b.id, b]));
+    const courts = new Map(data.court.map((c) => [c.id, c]));
+    const profiles = new Map(data.profile.map((p) => [p.userId, p]));
+    const bookingDetails = (id) => {
+      const b = bookings.get(id);
       return {
-        "Mã thanh toán": payment.id,
-        "Mã booking": booking?.bookingCode || payment.bookingId,
-        "Ngày ghi nhận thanh toán": formatDateTime(payment.updatedAt),
-        "Ngày đặt sân": booking?.date || "",
-        "Khách hàng": formatCustomer(booking, profileMap),
-        "Sân": booking ? courtMap.get(booking.courtId) || "" : "",
-        "Khung giờ": booking ? `${booking.startTime} - ${booking.endTime}` : "",
-        "Số tiền vào": payment.amount,
-        "Loại thanh toán": payment.type,
-        "Trạng thái thanh toán": payment.status,
-        "Mã giao dịch ngân hàng": payment.providerTransactionId || "",
+        "Mã booking": b?.bookingCode || id,
+        "Ngày đặt sân": b?.date || "",
+        "Khách hàng":
+          b?.manualCustomerName || profiles.get(b?.userId)?.fullName || "",
+        Sân: courts.get(b?.courtId)?.name || "",
+        "Khung giờ": (b?.segments || [b])
+          .filter(Boolean)
+          .map((s) => `${s.startTime} - ${s.endTime}`)
+          .join(", "),
       };
-    });
-
-    const expenseRows = refunds.map((refund) => {
-      const booking = bookingMap.get(refund.bookingId);
-      return {
-        "Mã hoàn tiền": refund.id,
-        "Mã thanh toán": refund.paymentId,
-        "Mã booking": booking?.bookingCode || refund.bookingId,
-        "Ngày tạo yêu cầu hoàn": formatDateTime(refund.createdAt),
-        "Ngày hoàn tất": formatDateTime(refund.completedAt),
-        "Khách hàng": formatCustomer(booking, profileMap),
-        "Sân": booking ? courtMap.get(booking.courtId) || "" : "",
-        "Số tiền ra": refund.amount,
-        "Lý do hoàn tiền": refund.reason,
-        "Trạng thái hoàn tiền": refund.status,
-        "Ngân hàng nhận": refund.refundBankName || "",
-        "Số tài khoản nhận": refund.refundAccountNumber || "",
-        "Tên chủ tài khoản": refund.refundAccountName || "",
-      };
-    });
-
-    const totalMoneyIn = payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
-    const totalMoneyOut = refunds
-      .filter((refund) => refund.status === "SUCCEEDED")
-      .reduce((sum, refund) => sum + Number(refund.amount || 0), 0);
-
+    };
+    const incomeRows = data.payments.map((p) => ({
+      ...bookingDetails(p.bookingId),
+      "Mã thanh toán": p.id,
+      "Ngày ghi nhận thanh toán": formatDateTime(p.paidAt || p.updatedAt),
+      "Số tiền vào": p.amount,
+      "Loại thanh toán": p.type,
+      "Trạng thái thanh toán": p.status,
+      "Mã giao dịch ví": p.providerTransactionId || "",
+    }));
+    const expenseRows = data.refunds.map((r) => ({
+      ...bookingDetails(r.bookingId),
+      "Mã hoàn tiền": r.id,
+      "Mã thanh toán": r.paymentId,
+      "Ngày tạo yêu cầu hoàn": formatDateTime(r.createdAt),
+      "Ngày hoàn tất": formatDateTime(r.completedAt),
+      "Số tiền ra": r.amount,
+      "Lý do hoàn tiền": r.reason,
+      "Trạng thái hoàn tiền": r.status,
+      "Hình thức": "Ví nội bộ",
+    }));
+    const totalIn = data.payments.reduce((s, p) => s + p.amount, 0),
+      totalOut = data.refunds.reduce((s, r) => s + r.amount, 0);
     return {
       overviewRows: [
-        { "Chỉ tiêu": "Từ ngày", "Giá trị": from || "" },
-        { "Chỉ tiêu": "Đến ngày", "Giá trị": to || "" },
-        { "Chỉ tiêu": "Tổng tiền vào", "Giá trị": totalMoneyIn },
-        { "Chỉ tiêu": "Tổng tiền ra", "Giá trị": totalMoneyOut },
-        { "Chỉ tiêu": "Doanh thu thuần", "Giá trị": totalMoneyIn - totalMoneyOut },
-        { "Chỉ tiêu": "Tổng số booking", "Giá trị": bookings.length },
-        { "Chỉ tiêu": "Số booking đã thanh toán / đã xác nhận", "Giá trị": payments.length },
-        { "Chỉ tiêu": "Số giao dịch hoàn tiền", "Giá trị": refunds.length },
-        { "Chỉ tiêu": "Thời điểm xuất báo cáo", "Giá trị": formatDateTime(new Date()) },
+        { "Chỉ tiêu": "Từ ngày", "Giá trị": query.from || "" },
+        { "Chỉ tiêu": "Đến ngày", "Giá trị": query.to || "" },
+        { "Chỉ tiêu": "Tổng tiền vào", "Giá trị": totalIn },
+        { "Chỉ tiêu": "Tổng tiền ra", "Giá trị": totalOut },
+        { "Chỉ tiêu": "Doanh thu thuần", "Giá trị": totalIn - totalOut },
+        {
+          "Chỉ tiêu": "Thời điểm xuất báo cáo",
+          "Giá trị": formatDateTime(new Date()),
+        },
       ],
       incomeRows,
       expenseRows,
     };
   }
+  async rebuild() {
+    if (this.rebuilding) return { running: true };
+    this.rebuilding = true;
+    try {
+      const sources = [
+        ["user", this.config.authServiceUrl, "/internal/users/snapshot"],
+        ["profile", this.config.userServiceUrl, "/internal/profiles/snapshot"],
+        ["court", this.config.courtServiceUrl, "/internal/courts/snapshot"],
+        [
+          "booking",
+          this.config.bookingServiceUrl,
+          "/internal/bookings/snapshot",
+        ],
+      ];
+      const counts = {};
+      for (const [type, url, path] of sources) {
+        const result = await this.httpClient("GET", url + path, {
+          headers: { "x-internal-token": this.config.internalServiceToken },
+        });
+        counts[type] = await this.repository.applySnapshot(type, result.items);
+      }
+      const payments = await this.httpClient(
+        "GET",
+        this.config.paymentServiceUrl + "/internal/payments/snapshot",
+        { headers: { "x-internal-token": this.config.internalServiceToken } },
+      );
+      for (const [type, key] of [
+        ["payment", "payments"],
+        ["refund", "refunds"],
+        ["wallet", "wallets"],
+      ])
+        counts[type] = await this.repository.applySnapshot(type, payments[key]);
+      this.lastRebuild = new Date().toISOString();
+      return { counts, completedAt: this.lastRebuild };
+    } finally {
+      this.rebuilding = false;
+    }
+  }
 }
-
-module.exports = {
-  ReportService,
-};
+module.exports = { ReportService, periodOf, rangeFilter };

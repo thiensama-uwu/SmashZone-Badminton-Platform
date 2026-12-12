@@ -1,5 +1,11 @@
 class OutboxWorker {
-  constructor({ repository, broker, logger, pollIntervalMs = 5000, batchSize = 50 }) {
+  constructor({
+    repository,
+    broker,
+    logger,
+    pollIntervalMs = 500,
+    batchSize = 50,
+  }) {
     this.repository = repository;
     this.broker = broker;
     this.logger = logger;
@@ -35,7 +41,9 @@ class OutboxWorker {
 
     this.isRunning = true;
     try {
-      const events = await this.repository.getUnpublishedOutboxEvents({ limit: this.batchSize });
+      const events = await this.repository.getUnpublishedOutboxEvents({
+        limit: this.batchSize,
+      });
       if (!events || events.length === 0) {
         this.isRunning = false;
         return;
@@ -52,13 +60,21 @@ class OutboxWorker {
             aggregate_id: event.aggregateId,
             schema_version: event.schemaVersion,
             correlation_id: event.correlationId,
-            payload: event.payload
+            payload: event.payload,
           };
 
           await this.broker.publish(eventPayload);
           await this.repository.markOutboxPublished(event.eventId);
         } catch (error) {
-          this.logger.warn("Outbox publish failed, will retry", { eventId: event.eventId, reason: error.message });
+          if (this.repository.markOutboxFailed)
+            await this.repository.markOutboxFailed(
+              event.eventId,
+              event.attempts || 0,
+            );
+          this.logger.warn("Outbox publish failed, will retry", {
+            eventId: event.eventId,
+            reason: error.message,
+          });
           break;
         }
       }

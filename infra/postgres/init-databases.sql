@@ -17,5 +17,5 @@ CREATE DATABASE payment_db OWNER payment_svc;
 CREATE USER notification_svc WITH PASSWORD 'notification_pass';
 CREATE DATABASE notification_db OWNER notification_svc;
 
-CREATE USER reminder_svc WITH PASSWORD 'reminder_pass';
-CREATE DATABASE reminder_db OWNER reminder_svc;
+CREATE USER report_svc WITH PASSWORD 'report_pass';
+CREATE DATABASE report_db OWNER report_svc;

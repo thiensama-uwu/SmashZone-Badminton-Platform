@@ -2,7 +2,10 @@ const express = require("express");
 const cors = require("cors");
 const morgan = require("morgan");
 const { correlationMiddleware } = require("../middleware/correlation");
-const { errorHandler, notFoundHandler } = require("../middleware/error-handler");
+const {
+  errorHandler,
+  notFoundHandler,
+} = require("../middleware/error-handler");
 const { metricsMiddleware, metricsHandler } = require("../lib/metrics");
 
 function createServiceApp({ serviceName, registerRoutes }) {
@@ -10,9 +13,11 @@ function createServiceApp({ serviceName, registerRoutes }) {
 
   app.use(
     cors({
-      origin: process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(",") : true,
+      origin: process.env.CORS_ORIGIN
+        ? process.env.CORS_ORIGIN.split(",")
+        : true,
       credentials: true,
-    })
+    }),
   );
   app.use(express.json());
   app.use(express.urlencoded({ extended: false }));
@@ -28,11 +33,11 @@ function createServiceApp({ serviceName, registerRoutes }) {
               level: "info",
               service: serviceName,
               http_log: message.trim(),
-            })
+            }),
           );
         },
       },
-    })
+    }),
   );
 
   app.get("/health", (req, res) => {
@@ -44,6 +49,33 @@ function createServiceApp({ serviceName, registerRoutes }) {
     });
   });
 
+  app.get("/ready", async (req, res) => {
+    try {
+      if (app.get("database")) {
+        let deadline;
+        try {
+          await Promise.race([
+            app.get("database").$queryRawUnsafe("SELECT 1"),
+            new Promise((_, reject) => {
+              deadline = setTimeout(
+                () => reject(Error("Database unavailable")),
+                3000,
+              );
+            }),
+          ]);
+        } finally {
+          clearTimeout(deadline);
+        }
+      }
+      if (serviceName !== "api-gateway" && !app.get("broker")?.isConnected)
+        throw Error("Broker unavailable");
+      if (app.get("projectionReady") === false)
+        throw Error("Projection initialization pending");
+      res.json({ service: serviceName, status: "ready" });
+    } catch {
+      res.status(503).json({ service: serviceName, status: "starting" });
+    }
+  });
   app.get("/metrics", metricsHandler);
   registerRoutes(app);
   app.use(notFoundHandler);

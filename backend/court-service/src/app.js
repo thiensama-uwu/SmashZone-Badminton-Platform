@@ -24,9 +24,14 @@ const outboxWorker = new OutboxWorker({
 
 const service = new CourtService({ repository, config, outboxWorker });
 
-createBroker({ amqpUrl: config.amqpUrl, serviceName: config.serviceName, logger: config.logger })
+createBroker({
+  amqpUrl: config.amqpUrl,
+  serviceName: config.serviceName,
+  logger: config.logger,
+})
   .then(async (broker) => {
     runtime.broker = broker;
+    app.set("broker", broker);
     outboxWorker.broker = broker;
     outboxWorker.start();
   })
@@ -43,4 +48,5 @@ const app = createServiceApp({
 
 app.set("defaultPort", config.port);
 
+app.set("database", require("./data/prisma").prisma);
 module.exports = app;

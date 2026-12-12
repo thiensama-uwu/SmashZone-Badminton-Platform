@@ -8,25 +8,36 @@ const DB_SERVICES = [
   "booking-service",
   "payment-service",
   "notification-service",
-  "reminder-service",
+  "report-service",
 ];
 
 const action = process.argv[2] || "generate";
 const rootDir = path.resolve(__dirname, "..", "..");
-const npxCmd = process.platform === "win32" ? "npx.cmd" : "npx";
+const prismaCli = path.join(
+  rootDir,
+  "node_modules",
+  "prisma",
+  "build",
+  "index.js",
+);
 
 for (const service of DB_SERVICES) {
-  const schemaPath = path.posix.join("backend", service, "prisma", "schema.prisma");
+  const schemaPath = path.posix.join(
+    "backend",
+    service,
+    "prisma",
+    "schema.prisma",
+  );
   const args =
     action === "push"
-      ? ["prisma", "db", "push", "--schema", schemaPath, "--accept-data-loss"]
-      : ["prisma", "generate", "--schema", schemaPath];
+      ? ["prisma", "db", "push", "--schema", schemaPath]
+      : action === "deploy"
+        ? ["prisma", "migrate", "deploy", "--schema", schemaPath]
+        : ["prisma", "generate", "--schema", schemaPath];
 
   console.log(`[prisma-all] ${action} -> ${service}`);
-  execFileSync(npxCmd, args, {
+  execFileSync(process.execPath, [prismaCli, ...args.slice(1)], {
     cwd: rootDir,
     stdio: "inherit",
-    shell: process.platform === "win32",
   });
 }
-

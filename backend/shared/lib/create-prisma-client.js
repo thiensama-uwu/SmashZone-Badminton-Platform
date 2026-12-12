@@ -4,7 +4,9 @@ function createPrismaClient(PrismaClientCtor, serviceName) {
     return global[globalKey];
   }
 
-  const client = new PrismaClientCtor();
+  const client = new PrismaClientCtor({
+    transactionOptions: { maxWait: 15000, timeout: 20000 },
+  });
   if (process.env.NODE_ENV !== "production") {
     global[globalKey] = client;
   }
@@ -14,4 +16,3 @@ function createPrismaClient(PrismaClientCtor, serviceName) {
 module.exports = {
   createPrismaClient,
 };
-

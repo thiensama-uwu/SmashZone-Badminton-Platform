@@ -1,13 +1,16 @@
-import { createContext, useState, useEffect, useCallback } from 'react';
-import { tokenStore } from '../api/client';
-import { authApi } from '../api/auth';
-import { usersApi } from '../api/index';
+import { useState, useEffect, useCallback } from "react";
+import { tokenStore } from "../api/client";
+import { authApi } from "../api/auth";
+import { usersApi } from "../api/index";
+import { clearCache } from "../hooks/useApi";
 
-export const AuthContext = createContext(null);
+import { AuthContext } from "./context-values";
 
 function parseJwt(token) {
   try {
-    return JSON.parse(atob(token.split('.')[1]));
+    return JSON.parse(
+      atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")),
+    );
   } catch {
     return null;
   }
@@ -24,16 +27,17 @@ export function AuthProvider({ children }) {
       return;
     }
     const payload = parseJwt(token);
-    if (!payload || payload.exp * 1000 < Date.now()) {
+    if (!payload) {
       tokenStore.clear();
       setLoading(false);
       return;
     }
     try {
       const profile = await usersApi.getProfile();
-      setUser({ ...payload, ...profile });
-    } catch {
-      tokenStore.clear();
+      setUser({ ...parseJwt(tokenStore.getAccess()), ...profile });
+    } catch (error) {
+      if (error.status === 401 || error.status === 404) tokenStore.clear();
+      else if (payload.exp * 1000 > Date.now()) setUser(payload);
     } finally {
       setLoading(false);
     }
@@ -44,15 +48,20 @@ export function AuthProvider({ children }) {
   }, [loadProfile]);
 
   const login = async (identifier, password) => {
+    clearCache();
     const data = await authApi.login(identifier, password);
     const payload = parseJwt(data.accessToken);
-    const profile = await usersApi.getProfile();
+    const profile = await usersApi.getProfile().catch((error) => {
+      if (error.status === 401) throw error;
+      return {};
+    });
     const mergedUser = { ...payload, ...profile };
     setUser(mergedUser);
     return { ...data, user: mergedUser };
   };
 
   const googleLogin = async (idToken) => {
+    clearCache();
     const data = await authApi.googleAuth(idToken);
     const payload = parseJwt(data.accessToken);
     const profile = await usersApi.getProfile();
@@ -62,14 +71,28 @@ export function AuthProvider({ children }) {
   };
 
   const logout = async () => {
-    await authApi.logout();
-    setUser(null);
+    try {
+      await authApi.logout();
+    } finally {
+      clearCache();
+      setUser(null);
+    }
   };
 
   const updateUser = (updates) => setUser((prev) => ({ ...prev, ...updates }));
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, googleLogin, logout, updateUser, isAuthenticated: !!user }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        loading,
+        login,
+        googleLogin,
+        logout,
+        updateUser,
+        isAuthenticated: !!user,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

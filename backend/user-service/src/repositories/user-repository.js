@@ -1,24 +1,32 @@
 const { prisma } = require("../data/prisma");
-
-class UserRepository {
-  async bootstrapProfile(input) {
-    const profile = await prisma.userProfile.upsert({
+const {
+  DbOutboxRepository,
+  consumeOnce,
+  enqueue,
+  lock,
+} = require("../../../shared/lib/db-messaging");
+const { AppError } = require("../../../shared/lib/errors");
+class UserRepository extends DbOutboxRepository {
+  constructor() {
+    super(prisma, "userOutboxEvent");
+  }
+  async bootstrap(tx, input) {
+    await lock(tx, [`profile:${input.userId}`]);
+    const existing = await tx.userProfile.findUnique({
       where: { userId: input.userId },
-      update: {
-        email: input.email,
-        fullName: input.fullName,
-      },
-      create: {
+    });
+    if (existing) return existing;
+    const profile = await tx.userProfile.create({
+      data: {
         userId: input.userId,
         email: input.email,
-        fullName: input.fullName,
+        fullName: input.fullName || "Khách hàng",
         phone: input.phone || null,
         gender: input.gender || null,
         birthDate: input.birthDate ? new Date(input.birthDate) : null,
       },
     });
-
-    await prisma.profileAuditLog.create({
+    await tx.profileAuditLog.create({
       data: {
         profileId: profile.id,
         action: "PROFILE_BOOTSTRAPPED",
@@ -26,73 +34,88 @@ class UserRepository {
         payload: input,
       },
     });
-
+    await enqueue(
+      tx,
+      "userOutboxEvent",
+      "user.profile_created",
+      input.userId,
+      profile,
+    );
     return profile;
   }
-
-  async findProfileByUserId(userId) {
+  bootstrapProfile(input) {
+    return prisma.$transaction((tx) => this.bootstrap(tx, input));
+  }
+  handleAuth(event) {
+    return consumeOnce(prisma, "user-auth", event, (tx, p) =>
+      this.bootstrap(tx, p),
+    );
+  }
+  findProfileByUserId(userId) {
     return prisma.userProfile.findUnique({ where: { userId } });
   }
-
-  async findProfileByPhone(phone) {
+  findProfileByPhone(phone) {
     return prisma.userProfile.findFirst({ where: { phone } });
   }
-
-  async findProfilesByUserIds(userIds) {
-    if (!userIds.length) return [];
-    return prisma.userProfile.findMany({
-      where: { userId: { in: userIds } },
-    });
+  findProfilesByUserIds(userIds) {
+    return prisma.userProfile.findMany({ where: { userId: { in: userIds } } });
   }
-
-  async createProfile({ userId, email, fullName, phone, gender, birthDate }) {
-    return prisma.userProfile.create({
-      data: {
+  createProfile(input) {
+    return this.bootstrapProfile(input);
+  }
+  updateProfile(userId, changes, expectedVersion) {
+    return prisma.$transaction(async (tx) => {
+      await lock(tx, [`profile:${userId}`]);
+      const profile = await tx.userProfile.findUnique({ where: { userId } });
+      if (!profile) return null;
+      if (expectedVersion && profile.version !== Number(expectedVersion))
+        throw new AppError(
+          409,
+          "VERSION_CONFLICT",
+          "Hồ sơ đã thay đổi. Vui lòng tải lại.",
+        );
+      const updated = await tx.userProfile.update({
+        where: { userId },
+        data: {
+          fullName: changes.fullName,
+          phone: changes.phone,
+          gender: changes.gender,
+          birthDate: changes.birthDate ? new Date(changes.birthDate) : null,
+          avatarUrl: changes.avatarUrl,
+          version: { increment: 1 },
+        },
+      });
+      await tx.profileAuditLog.create({
+        data: {
+          profileId: updated.id,
+          action: "PROFILE_UPDATED",
+          changedBy: userId,
+          payload: changes,
+        },
+      });
+      await enqueue(
+        tx,
+        "userOutboxEvent",
+        "user.profile_updated",
         userId,
-        email,
-        fullName,
-        phone: phone || null,
-        gender: gender || null,
-        birthDate: birthDate ? new Date(birthDate) : null,
-      },
+        updated,
+      );
+      return updated;
     });
   }
-
-  async updateProfile(userId, changes) {
-    const profile = await this.findProfileByUserId(userId);
-    if (!profile) {
-      return null;
-    }
-
-    const updated = await prisma.userProfile.update({
-      where: { userId },
-      data: {
-        fullName: changes.fullName,
-        phone: changes.phone,
-        gender: changes.gender,
-        birthDate: changes.birthDate ? new Date(changes.birthDate) : null,
-        avatarUrl: changes.avatarUrl,
-        version: { increment: 1 },
-      },
+  deleteProfileByUserId(userId) {
+    return prisma.$transaction(async (tx) => {
+      await lock(tx, [`profile:${userId}`]);
+      const profile = await tx.userProfile.findUnique({ where: { userId } });
+      if (!profile) return { count: 0 };
+      await tx.userProfile.delete({ where: { userId } });
+      await enqueue(tx, "userOutboxEvent", "user.profile_deleted", userId, {
+        userId,
+        deleted: true,
+        version: profile.version + 1,
+      });
+      return { count: 1 };
     });
-
-    await prisma.profileAuditLog.create({
-      data: {
-        profileId: updated.id,
-        action: "PROFILE_UPDATED",
-        changedBy: userId,
-        payload: changes,
-      },
-    });
-
-    return updated;
-  }
-
-  async deleteProfileByUserId(userId) {
-    return prisma.userProfile.deleteMany({ where: { userId } });
   }
 }
-
-module.exports = {
-  UserRepository,
-};
+module.exports = { UserRepository };

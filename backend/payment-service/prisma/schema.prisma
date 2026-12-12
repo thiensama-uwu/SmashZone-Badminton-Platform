@@ -9,6 +9,9 @@ datasource db {
 }
 
 model Payment {
+  paidAt DateTime? @map("paid_at")
+  version Int @default(1)
+  operationId String? @unique @map("operation_id")
   id                    String               @id @default(cuid())
   bookingId             String               @map("booking_id")
   userId                String               @map("user_id")
@@ -29,6 +32,8 @@ model Payment {
 }
 
 model Refund {
+  version Int @default(1)
+  refundOperationId String? @unique @map("refund_operation_id")
   id                     String    @id @default(cuid())
   paymentId              String    @map("payment_id")
   bookingId              String    @map("booking_id")
@@ -70,6 +75,10 @@ model PaymentTransaction {
 }
 
 model PaymentOutboxEvent {
+  claimedBy String? @map("claimed_by")
+  lockedUntil DateTime? @map("locked_until")
+  attempts Int @default(0)
+  nextAttemptAt DateTime @default(now()) @map("next_attempt_at")
   id            String    @id @default(cuid())
   eventId       String    @unique @map("event_id")
   eventType     String    @map("event_type")
@@ -104,3 +113,49 @@ model PaymentWebhookLog {
   @@map("webhook_logs")
 }
 
+
+model MessageInbox {
+  id String @id @default(cuid())
+  consumer String
+  eventId String @map("event_id")
+  processedAt DateTime @default(now()) @map("processed_at")
+  @@unique([consumer, eventId])
+  @@map("message_inbox")
+}
+model IdempotencyRecord {
+  id String @id @default(cuid())
+  userId String @map("user_id")
+  operation String
+  key String
+  requestHash String @map("request_hash")
+  response Json
+  createdAt DateTime @default(now()) @map("created_at")
+  @@unique([userId, operation, key])
+  @@map("idempotency_records")
+}
+
+model Wallet {
+ id String @id
+ userId String? @unique @map("user_id")
+ balance Int @default(0)
+ version Int @default(1)
+ createdAt DateTime @default(now()) @map("created_at")
+ updatedAt DateTime @updatedAt @map("updated_at")
+ @@map("wallets")
+}
+model WalletTransfer {
+ id String @id @default(cuid())
+ operationId String @unique @map("operation_id")
+ fromWalletId String? @map("from_wallet_id")
+ toWalletId String @map("to_wallet_id")
+ amount Int
+ type String
+ bookingId String? @map("booking_id")
+ paymentId String? @map("payment_id")
+ actorId String? @map("actor_id")
+ note String?
+ createdAt DateTime @default(now()) @map("created_at")
+ @@index([fromWalletId,createdAt])
+ @@index([toWalletId,createdAt])
+ @@map("wallet_transfers")
+}
