@@ -35,8 +35,7 @@ $tomorrow = (Get-Date).AddDays(1).ToString('yyyy-MM-dd')
 $randomHour = Get-Random -Minimum 7 -Maximum 20
 $startTime = "{0:D2}:00" -f $randomHour
 $endTime   = "{0:D2}:00" -f ($randomHour + 1)
-$segments = @(@{ startTime = $startTime; endTime = $endTime })
-$holdBody = @{ courtId = $courtId; date = $tomorrow; segments = $segments; startTime = $startTime; endTime = $endTime; paymentScenario = @{ providerStatus = "success"; autoWebhook = $false } } | ConvertTo-Json -Depth 5
+$holdBody = @{ courtId = $courtId; date = $tomorrow; startTime = $startTime; endTime = $endTime; paymentScenario = @{ providerStatus = "success"; autoWebhook = $false } } | ConvertTo-Json -Depth 5
 $holdIdempotencyKey = "smoke-hold-$Guid"
 $hold = Invoke-RestMethod -Method Post -Uri "$BaseUrl/bookings/hold" -Headers @{ Authorization = "Bearer $($login.accessToken)"; 'Idempotency-Key' = $holdIdempotencyKey } -ContentType "application/json" -Body $holdBody
 Write-Host "OK" -ForegroundColor Green
