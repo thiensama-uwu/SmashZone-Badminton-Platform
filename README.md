@@ -43,6 +43,10 @@ Chạy kiểm thử HTTP: `node --test backend/scripts/alternative-search-api.te
 
 ## Kiến trúc theo 10 slide
 
+Từ bản sửa 16/12/2026, mỗi service chạy **một instance**. Gateway gọi URL service trực tiếp; bộ dò DNS/probe readiness/chọn luân phiên instance đã được bỏ. `/ready` kiểm tra HTTP/DB riêng với trạng thái messaging, nên RabbitMQ ngắt không chặn toàn bộ HTTP. Outbox giữ sự kiện cho đến khi phát được; các bước thanh toán/hoàn tiền chưa hoàn tất vẫn giữ trạng thái chờ.
+
+Quản trị tạo/sửa/xóa tài khoản dùng tiến trình lưu trong User DB. Xóa khóa tài khoản và token cũ trước, rồi tự tiếp tục các bước còn dang dở sau lỗi/restart. HTTP 202 là đang xử lý, 204 là xóa xong; admin có thể xem `GET /admin/users/operations/:operationId`. Xem [phân tích, quyết định kiến trúc và bằng chứng kiểm thử](backend/docs/fault-isolation-sagas-2026-12-16.md).
+
 Các nhánh SePay/QR/webhook trong slide được thay bằng ví theo quyết định đã chốt; tìm lịch thay thế được mở rộng thành ba nhóm độc lập theo các bộ lọc khách chọn.
 
 ```mermaid
@@ -117,7 +121,7 @@ Kiểm thử migration: `node --env-file=.env --test backend/scripts/migrations.
 - `/health` kiểm tra process, `/ready` kiểm tra database/broker và khởi tạo projection, `/metrics` cung cấp số liệu Prometheus.
 - Report có độ trễ đồng bộ qua sự kiện. Admin có thể gọi `POST /reports/rebuild` để bổ sung projection từ snapshot; phiên bản cũ không ghi đè phiên bản mới.
 - Replay DLQ: `node --env-file=.env backend/scripts/replay-dlq.js <original-queue> [limit]`. Script chỉ chấp nhận queue trong topology, publish có confirm rồi mới ACK bản trong DLQ. Inbox và operation ID vẫn bảo vệ các tác động lặp lại.
-- Có thể scale `booking-service` và `payment-service` bằng Compose. Lock/idempotency dùng PostgreSQL, không dựa vào bộ nhớ của một instance. Rate limit là theo từng instance.
+- Mỗi service chạy một instance. Lock/idempotency tiếp tục dùng PostgreSQL để bảo vệ giao dịch và retry.
 - Migration `0001_baseline` tương ứng schema cũ, `0002_booking_wallet` là thay đổi bổ sung. Database cũ chưa có lịch sử Prisma migration cần đối chiếu schema và baseline trước khi deploy; không dùng `db push --accept-data-loss` hay tự xóa volume.
 - Email khôi phục mật khẩu và Google login chỉ hoạt động khi có cấu hình tương ứng. Giao diện demo hiển thị trạng thái chưa bật; không cung cấp OTP thử hoặc gửi thanh toán ra bên ngoài.
 
@@ -127,14 +131,14 @@ Không push/merge/deploy lên môi trường bên ngoài từ quá trình này.
 
 Đã chạy đạt 30 unit, 20 integration trên PostgreSQL 16, 7 migration, 1 RabbitMQ recovery, 1 API end-to-end, 1 kiểm tra hai instance Booking/Payment và 11 kịch bản Playwright trên Docker. Đã chạy lại 3 kiểm tra route với assertion lỗi JavaScript/API và 1 kiểm tra chọn ô trên điện thoại. ESLint, Vite build, Docker build và bootstrap giữ dữ liệu đều đạt. Xem [báo cáo kiểm chứng và giới hạn](backend/docs/verification-2026-12-11.md).
 
-Để thử nhiều instance: `docker compose --env-file .env -f infra/docker-compose.yml up -d --no-build --scale booking-service=2 --scale payment-service=2 --wait`, sau đó `npm run test:replicas`. Bài test này yêu cầu stack Docker ở cổng 3100 và tạo dữ liệu demo riêng.
+Mỗi service chạy một instance; Gateway chuyển tiếp trực tiếp đến URL cấu hình, không dò DNS/chọn luân phiên instance.
 
 Bổ sung kiểm chứng: `npm run test:confirmed` đạt 8/8 test/subtest, 15 request API đặt trùng/chồng lên booking đã thanh toán CONFIRMED đều trả 409 SLOT_UNAVAILABLE; booking/payment/wallet/ledger không đổi. Bộ Playwright mới nhất đạt 14/14, gồm đăng nhập và mở màn hình theo cả ba role. Log mới: `artifacts/confirmed-overlap-api.log` và `artifacts/playwright-confirmed-role-final.log`.
 
 Trên máy hiện tại đã có image và .env, sau khi mở Docker Desktop có thể khởi động mà không build lại:
 
 ```powershell
-docker compose --env-file .env -f infra/docker-compose.yml up -d --no-build --scale booking-service=2 --scale payment-service=2 --wait
+docker compose --env-file .env -f infra/docker-compose.yml up -d --no-build --wait
 ```
 
 Chờ lệnh hoàn tất rồi mở http://localhost:5174. Docker chạy cả frontend/backend/PostgreSQL/RabbitMQ. Mã bản mới nằm trong worktree `C:\Users\USER\.codex\worktrees\smashzone-wallet\SmashZone-Badminton-Platform`.

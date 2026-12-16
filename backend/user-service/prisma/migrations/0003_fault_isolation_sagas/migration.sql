@@ -1,0 +1,3 @@
+CREATE TABLE "user_sagas" ("id" TEXT PRIMARY KEY,"kind" TEXT NOT NULL,"target" TEXT NOT NULL,"actorId" TEXT NOT NULL,"key" TEXT NOT NULL UNIQUE,"request_hash" TEXT NOT NULL,"payload" JSONB NOT NULL,"step" INTEGER NOT NULL DEFAULT 0,"status" TEXT NOT NULL DEFAULT 'PENDING',"attempts" INTEGER NOT NULL DEFAULT 0,"next_attempt_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,"last_error" TEXT,"result" JSONB,"created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,"updated_at" TIMESTAMP(3) NOT NULL);
+CREATE INDEX "user_sagas_status_next_attempt_at_idx" ON "user_sagas"("status","next_attempt_at");
+CREATE INDEX "user_sagas_target_kind_idx" ON "user_sagas"("target","kind");

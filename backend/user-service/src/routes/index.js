@@ -20,6 +20,9 @@ const {
 function createUserRouter(service, config) {
   const router = express.Router();
   const controller = createUserController(service, config);
+  router.get("/admin/users/operations/:operationId", requireAuth({ jwtSecret: config.jwtSecret }), requireRoles([roles.ADMIN]), async (req, res, next) => {
+    try { res.json(await service.sagas.get(req.params.operationId)); } catch (e) { next(e); }
+  });
   const auth = requireAuth({ jwtSecret: config.jwtSecret });
   const internalAuth = requireInternalToken(config);
   router.get(

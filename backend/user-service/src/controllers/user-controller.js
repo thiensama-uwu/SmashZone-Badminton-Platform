@@ -51,8 +51,9 @@ function createUserController(service, config) {
     },
     adminCreateUser: async (req, res, next) => {
       try {
-        const user = await service.adminCreateUser(req.body);
-        res.status(201).json(user);
+        const operation = await service.adminCreateUser(req.body, { actorId: req.auth.sub, key: req.headers["idempotency-key"] });
+        if (operation.status === "FAILED") throw new AppError(409, operation.error || "USER_OPERATION_FAILED", "Không thể thực hiện yêu cầu. Kiểm tra dữ liệu tài khoản.");
+        res.status(operation.status === "COMPLETED" ? 201 : 202).json(operation.status === "COMPLETED" ? operation.result : operation);
       } catch (error) {
         next(error);
       }
@@ -73,15 +74,19 @@ function createUserController(service, config) {
     },
     updateUser: async (req, res, next) => {
       try {
-        res.json(await service.updateUser(req.params.id, { ...req.body, actorId: req.auth.sub }));
+        const operation = await service.updateUser(req.params.id, req.body, { actorId: req.auth.sub, key: req.headers["idempotency-key"] });
+        if (operation.status === "FAILED") throw new AppError(409, operation.error || "USER_OPERATION_FAILED", "Không thể thực hiện yêu cầu. Kiểm tra dữ liệu tài khoản.");
+        res.status(operation.status === "COMPLETED" ? 200 : 202).json(operation.status === "COMPLETED" ? operation.result : operation);
       } catch (error) {
         next(error);
       }
     },
     deleteUser: async (req, res, next) => {
       try {
-        await service.hardDeleteUser(req.params.id);
-        res.status(204).send();
+        const operation = await service.hardDeleteUser(req.params.id, { actorId: req.auth.sub });
+        if (operation.status === "FAILED") throw new AppError(409, operation.error || "USER_OPERATION_FAILED", "Không thể thực hiện yêu cầu. Kiểm tra dữ liệu tài khoản.");
+        if (operation.status === "COMPLETED") res.status(204).send();
+        else res.status(202).json(operation);
       } catch (error) {
         next(error);
       }

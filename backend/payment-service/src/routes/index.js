@@ -22,6 +22,7 @@ function createPaymentRouter(service, config) {
       next(error);
     }
   };
+  router.post("/internal/users/block", internal, handle(req => service.repository.blockUser(req.body.userId)));
   router.get(
     "/wallet/me",
     auth,

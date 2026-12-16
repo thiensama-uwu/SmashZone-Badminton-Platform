@@ -26,6 +26,8 @@ async function main() {
   const env = { ...process.env };
   try {
     for (const name of [
+      "auth",
+      "user",
       "court",
       "booking",
       "payment",
@@ -34,7 +36,7 @@ async function main() {
     ]) {
       const database = name + "_integration_db";
       if (
-        !/^(court|booking|payment|notification|report)_integration_db$/.test(
+        !/^(auth|user|court|booking|payment|notification|report)_integration_db$/.test(
           database,
         )
       )
@@ -67,6 +69,7 @@ async function main() {
     await admin.$disconnect();
   }
   const tests = [
+    "user-saga",
     "court-pricing",
     "booking-concurrency",
     "booking-expiry",
@@ -75,7 +78,7 @@ async function main() {
   ];
   const child = spawn(
     process.execPath,
-    ["--test", ...tests.map((name) => `backend/scripts/${name}.test.js`)],
+    ["--test", "--test-concurrency=1", ...tests.map((name) => `backend/scripts/${name}.test.js`)],
     { cwd: root, env, stdio: "inherit", windowsHide: true },
   );
   child.on("error", (error) => {

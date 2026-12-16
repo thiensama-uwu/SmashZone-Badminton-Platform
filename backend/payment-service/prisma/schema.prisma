@@ -159,3 +159,9 @@ model WalletTransfer {
  @@index([toWalletId,createdAt])
  @@map("wallet_transfers")
 }
+
+model BlockedUser {
+ userId String @id @map("user_id")
+ createdAt DateTime @default(now()) @map("created_at")
+ @@map("blocked_users")
+}

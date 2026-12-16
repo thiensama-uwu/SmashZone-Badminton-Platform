@@ -75,3 +75,24 @@ model UserOutboxEvent {
   @@index([publishedAt, nextAttemptAt])
   @@map("outbox_events")
 }
+
+model UserSaga {
+ id String @id @default(cuid())
+ kind String
+ target String
+ actorId String
+ key String @unique
+ requestHash String @map("request_hash")
+ payload Json
+ step Int @default(0)
+ status String @default("PENDING")
+ attempts Int @default(0)
+ nextAttemptAt DateTime @default(now()) @map("next_attempt_at")
+ lastError String? @map("last_error")
+ result Json?
+ createdAt DateTime @default(now()) @map("created_at")
+ updatedAt DateTime @updatedAt @map("updated_at")
+ @@index([status, nextAttemptAt])
+ @@index([target, kind])
+ @@map("user_sagas")
+}

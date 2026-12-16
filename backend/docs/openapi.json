@@ -427,6 +427,54 @@
             "type": "integer"
           }
         }
+      },
+      "UserSaga": {
+        "type": "object",
+        "required": [
+          "operationId",
+          "kind",
+          "status",
+          "step"
+        ],
+        "properties": {
+          "operationId": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "CREATE",
+              "UPDATE",
+              "DELETE"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "COMPLETED",
+              "FAILED"
+            ]
+          },
+          "step": {
+            "type": "integer"
+          },
+          "attempts": {
+            "type": "integer"
+          },
+          "nextAttemptAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "result": {
+            "type": "object",
+            "nullable": true
+          }
+        }
       }
     }
   },
@@ -2937,6 +2985,273 @@
           },
           "503": {
             "description": "GEOCODING_UNAVAILABLE: location must be selected again before saving"
+          }
+        }
+      }
+    },
+    "/admin/users": {
+      "post": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Create user (admin)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Reuse the same key and body to recover a lost response."
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "All required steps completed."
+          },
+          "202": {
+            "description": "Persisted and pending; do not report completion.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserSaga"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicting operation, invalid data or idempotency-key conflict."
+          }
+        },
+        "description": "Durable orchestration in User DB. Returns 202 with operationId while incomplete. Success is returned only after all required steps commit. Deletion uses forward recovery.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "email",
+                  "password",
+                  "fullName",
+                  "roles"
+                ],
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "password": {
+                    "type": "string",
+                    "minLength": 6,
+                    "maxLength": 128
+                  },
+                  "fullName": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 120
+                  },
+                  "phone": {
+                    "type": "string",
+                    "nullable": true,
+                    "maxLength": 20
+                  },
+                  "gender": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "birthDate": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "roles": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "admin",
+                        "staff",
+                        "customer"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/users/{id}": {
+      "patch": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Update user (admin)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Reuse the same key and body to recover a lost response."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "All required steps completed."
+          },
+          "202": {
+            "description": "Persisted and pending; do not report completion.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserSaga"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicting operation, invalid data or idempotency-key conflict."
+          }
+        },
+        "description": "Single-owner profile or role changes use a local transaction and idempotency. Combined profile+role changes use durable orchestration in User DB. Returns 202 with operationId only while a multi-step operation is incomplete.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "fullName": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 120
+                  },
+                  "phone": {
+                    "type": "string",
+                    "nullable": true,
+                    "maxLength": 20
+                  },
+                  "gender": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "birthDate": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "roles": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "admin",
+                        "staff",
+                        "customer"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Delete user (admin)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Persisted and pending; do not report completion.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserSaga"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "All required steps completed."
+          },
+          "409": {
+            "description": "Conflicting operation, invalid data or idempotency-key conflict."
+          }
+        },
+        "description": "Durable orchestration in User DB. Returns 202 with operationId while incomplete. Success is returned only after all required steps commit. Deletion uses forward recovery."
+      }
+    },
+    "/admin/users/operations/{operationId}": {
+      "get": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Get account operation progress (admin)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "operationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Durable operation state; payload/password hashes are never returned.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserSaga"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Operation not found"
           }
         }
       }

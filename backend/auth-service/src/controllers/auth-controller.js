@@ -104,7 +104,7 @@ function createAuthController(service) {
     },
     internalUpdateRoles: async (req, res, next) => {
       try {
-        res.json(await service.internalUpdateUserRoles(req.params.id, req.body.roles || []));
+        res.json(await service.internalUpdateUserRoles(req.params.id, req.body.roles || [], req.body.operationId));
       } catch (error) {
         next(error);
       }

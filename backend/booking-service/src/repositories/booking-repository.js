@@ -37,7 +37,21 @@ class BookingRepository extends DbOutboxRepository {
   transaction(action) {
     return prisma.$transaction(action, { maxWait: 15000, timeout: 20000 });
   }
+  async assertUserOpen(tx, userId) {
+    if (!userId) return;
+    await lock(tx, [`blocked-user:${userId}`]);
+    if (await tx.blockedUser.findUnique({ where: { userId } })) throw new AppError(401, "ACCOUNT_DISABLED", "Tài khoản đang được xóa.");
+  }
+  async blockUser(userId) {
+    if (!userId || typeof userId !== "string") throw new AppError(400, "VALIDATION_ERROR", "userId required");
+    return this.transaction(async tx => {
+      await lock(tx, [`blocked-user:${userId}`]);
+      await tx.blockedUser.upsert({ where: { userId }, create: { userId }, update: {} });
+      return { blocked: true };
+    });
+  }
   async lockedBooking(tx, id, actor, extra = []) {
+    if (actor) await this.assertUserOpen(tx, actor.sub);
     await lock(tx, [`booking:${id}`]);
     const booking = await tx.booking.findUnique({ where: { id }, include });
     if (!booking)
@@ -112,6 +126,7 @@ class BookingRepository extends DbOutboxRepository {
           input,
         },
         async () => {
+          for (const userId of [...new Set([actor.sub, input.userId].filter(Boolean))].sort()) await this.assertUserOpen(tx, userId);
           await lock(tx, [courtKey(input.courtId, input.date)]);
           const now = Date.now();
           if (
@@ -872,6 +887,7 @@ class BookingRepository extends DbOutboxRepository {
     }));
   }
   async anonymizeUserBookings(userId) {
+    await this.blockUser(userId);
     const records = await prisma.booking.findMany({
       where: { userId },
       select: { id: true },

@@ -38,8 +38,9 @@ export default function UserManagementPage() {
   const handleDeleteUser = (userId) => {
     startTransition(async () => {
       try {
-        await adminUsersApi.remove(userId);
-        toast.success('Đã xóa tài khoản vĩnh viễn.');
+        const operation = await adminUsersApi.remove(userId);
+        if (operation?.status === "FAILED") throw new Error(operation.error || "Xóa chưa hoàn tất.");
+        toast.success(operation?.status === "PENDING" ? "Đã nhận yêu cầu xóa. Hệ thống đang xử lý; hãy tải lại để xem tiến trình." : "Đã xóa tài khoản vĩnh viễn.");
         setSelected(null);
         doRefresh();
       } catch (err) {
@@ -52,8 +53,9 @@ export default function UserManagementPage() {
   const handleRoleChange = (userId, role) => {
     startTransition(async () => {
       try {
-        await adminUsersApi.update(userId, { roles: [role] });
-        toast.success('Đã cập nhật vai trò.');
+        const operation = await adminUsersApi.update(userId, { roles: [role] });
+        if (operation?.status === "FAILED") throw new Error(operation.error || "Cập nhật chưa hoàn tất.");
+        toast.success(operation?.status === "PENDING" ? "Yêu cầu cập nhật đang được xử lý." : "Đã cập nhật vai trò.");
         setSelected(null);
         doRefresh();
       } catch (err) {
@@ -87,7 +89,7 @@ export default function UserManagementPage() {
                 ['Vai trò', selected.roles?.map(r => roleLabels[r] || r).join(', ')],
                 ['Trạng thái', (
                   <span key="st" className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700">
-                    Hoạt động
+                    {selected.status === "DELETING" ? "Đang xóa tài khoản" : "Hoạt động"}
                   </span>
                 )],
               ].map(([label, value], i) => (
@@ -167,7 +169,7 @@ export default function UserManagementPage() {
                         ))}
                       </div>
                     </td>
-                    <td className="p-4"><span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700">Hoạt động</span></td>
+                    <td className="p-4"><span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700">{u.status === "DELETING" ? "Đang xóa tài khoản" : "Hoạt động"}</span></td>
                     <td className="p-4 text-right"><span className="text-xs font-medium text-primary">Chi tiết</span></td>
                   </tr>
                 );

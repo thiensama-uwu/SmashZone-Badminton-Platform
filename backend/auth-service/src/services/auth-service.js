@@ -46,7 +46,14 @@ class AuthService {
     });
   }
 
+  async assertActive(userId) {
+    const user = await this.repository.findById(userId);
+    if (!user || user.status !== "ACTIVE") throw new AppError(401, "ACCOUNT_DISABLED", "Tài khoản đã bị khóa hoặc xóa.");
+    return user;
+  }
+
   buildTokens(user) {
+    if (user.status !== "ACTIVE") throw new AppError(401, "ACCOUNT_DISABLED", "Tài khoản đã bị khóa hoặc xóa.");
     const payload = { sub: user.id, email: user.email, roles: user.roles };
     return {
       accessToken: signAccessToken(payload, this.config.jwtSecret),
@@ -83,6 +90,7 @@ class AuthService {
     const user = await this.repository.createUser({
       email: input.email,
       phone: input.phone,
+      fullName: input.fullName,
       passwordHash,
       roles: [roles.CUSTOMER],
     });
@@ -439,19 +447,25 @@ class AuthService {
     fullName,
     phone,
     roles: roleCodes,
+    operationId,
+    gender,
+    birthDate,
   }) {
     const created = await this.repository.createUser({
       email,
       passwordHash,
       roles: roleCodes,
+      operationId,
+      gender,
+      birthDate,
       fullName,
       phone,
     });
     return toPublicUser(created);
   }
 
-  async internalUpdateUserRoles(userId, roleCodes) {
-    const updated = await this.repository.updateUserRoles(userId, roleCodes);
+  async internalUpdateUserRoles(userId, roleCodes, operationId) {
+    const updated = await this.repository.updateUserRoles(userId, roleCodes, operationId);
     if (!updated) throw new AppError(404, "USER_NOT_FOUND", "User not found");
     return toPublicUser(updated);
   }

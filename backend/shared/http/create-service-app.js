@@ -67,11 +67,9 @@ function createServiceApp({ serviceName, registerRoutes }) {
           clearTimeout(deadline);
         }
       }
-      if (serviceName !== "api-gateway" && !app.get("broker")?.isConnected)
-        throw Error("Broker unavailable");
       if (app.get("projectionReady") === false)
         throw Error("Projection initialization pending");
-      res.json({ service: serviceName, status: "ready" });
+      res.json({ service: serviceName, status: "ready", messaging: serviceName === "api-gateway" ? "not_required" : app.get("broker")?.isConnected ? "connected" : "degraded" });
     } catch {
       res.status(503).json({ service: serviceName, status: "starting" });
     }

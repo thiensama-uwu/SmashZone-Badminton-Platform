@@ -46,6 +46,14 @@ export const usersApi = {
   updateProfile: (data) => request("PATCH", "/users/me", { body: data }),
 };
 
+const userMutationKeys = new Map();
+async function userMutation(method, path, body) {
+  const intent = JSON.stringify([method, path, body]);
+  if (!userMutationKeys.has(intent)) userMutationKeys.set(intent, crypto.randomUUID());
+  const result = await request(method, path, { body, idempotencyKey: userMutationKeys.get(intent) });
+  if (result?.status !== "PENDING") userMutationKeys.delete(intent);
+  return result;
+}
 export const adminUsersApi = {
   list: (params = {}) => {
     const q = new URLSearchParams(params).toString();
@@ -54,9 +62,9 @@ export const adminUsersApi = {
 
   get: (id) => request("GET", `/admin/users/${id}`),
 
-  create: (data) => request("POST", "/admin/users", { body: data }),
+  create: (data) => userMutation("POST", "/admin/users", data),
 
-  update: (id, data) => request("PATCH", `/admin/users/${id}`, { body: data }),
+  update: (id, data) => userMutation("PATCH", `/admin/users/${id}`, data),
 
   remove: (id) => request("DELETE", `/admin/users/${id}`),
 };

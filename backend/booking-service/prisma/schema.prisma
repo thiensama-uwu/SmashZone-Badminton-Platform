@@ -110,3 +110,9 @@ model IdempotencyRecord {
   @@unique([userId, operation, key])
   @@map("idempotency_records")
 }
+
+model BlockedUser {
+ userId String @id @map("user_id")
+ createdAt DateTime @default(now()) @map("created_at")
+ @@map("blocked_users")
+}

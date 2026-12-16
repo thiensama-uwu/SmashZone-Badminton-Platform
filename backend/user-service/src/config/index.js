@@ -8,6 +8,7 @@ module.exports = {
   internalServiceToken:
     process.env.INTERNAL_SERVICE_TOKEN || "local-internal-token",
   authServiceUrl: process.env.AUTH_SERVICE_URL || "http://localhost:3001",
+  paymentServiceUrl: process.env.PAYMENT_SERVICE_URL || "http://localhost:3005",
   bookingServiceUrl: process.env.BOOKING_SERVICE_URL || "http://localhost:3004",
   logger: createLogger("user-service"),
 };

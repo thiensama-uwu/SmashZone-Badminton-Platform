@@ -16,26 +16,6 @@ function summarizeCourt(court) {
 }
 
 function createCompositionService(config, { httpClient = requestJson } = {}) {
-  if (httpClient === requestJson) {
-    const {
-      ServiceDiscovery,
-    } = require("../../../shared/lib/service-discovery");
-    const discovery = new ServiceDiscovery();
-    httpClient = async (method, url, options) => {
-      const configured = [
-        config.bookingServiceUrl,
-        config.courtServiceUrl,
-        config.userServiceUrl,
-      ].find((base) => base && url.startsWith(base));
-      if (!configured) return requestJson(method, url, options);
-      const instance = await discovery.choose(configured);
-      return requestJson(
-        method,
-        instance + url.slice(configured.length),
-        options,
-      );
-    };
-  }
   function internalHeaders(correlationId) {
     return {
       "x-internal-token": config.internalServiceToken,

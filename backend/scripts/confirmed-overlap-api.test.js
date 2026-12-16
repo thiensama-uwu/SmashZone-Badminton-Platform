@@ -4,7 +4,7 @@ const { randomUUID } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const base = process.env.GATEWAY_URL || "http://127.0.0.1:3100";
-if (base !== "http://127.0.0.1:3100")
+if (!["http://127.0.0.1:3100", "http://127.0.0.1:3190"].includes(base))
   throw Error("Requires the isolated Docker demo gateway on 3100");
 const evidenceFile = path.resolve(
   __dirname,

@@ -1,0 +1,29 @@
+services:
+  api-gateway:
+    image: smashzone-backend:resilience
+    ports: !override ["127.0.0.1:3190:3000"]
+  auth-service:
+    image: smashzone-backend:resilience
+  user-service:
+    image: smashzone-backend:resilience
+  court-service:
+    image: smashzone-backend:resilience
+  booking-service:
+    image: smashzone-backend:resilience
+    ports: ["127.0.0.1:3194:3004"]
+  payment-service:
+    image: smashzone-backend:resilience
+    ports: ["127.0.0.1:3195:3005"]
+  notification-service:
+    image: smashzone-backend:resilience
+  report-service:
+    image: smashzone-backend:resilience
+  db-setup:
+    image: smashzone-backend:resilience
+  frontend:
+    image: smashzone-frontend:resilience
+    ports: !override ["127.0.0.1:5194:80"]
+  postgres:
+    ports: !override ["127.0.0.1:55434:5432"]
+  rabbitmq:
+    ports: !override ["127.0.0.1:5675:5672", "127.0.0.1:15675:15672"]

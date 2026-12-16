@@ -1,8 +1,8 @@
 const assert = require("node:assert/strict"),
   { randomUUID } = require("node:crypto");
 const base = process.env.GATEWAY_URL || "http://127.0.0.1:3100";
-if (base !== "http://127.0.0.1:3100")
-  throw Error("Alternative fixtures require the isolated Docker demo on 3100");
+if (!["http://127.0.0.1:3100", "http://127.0.0.1:3190"].includes(base))
+  throw Error("Alternative fixtures require the local demo (3100) or isolated resilience stack (3190)");
 async function request(method, route, token, body) {
   const response = await fetch(base + route, {
     method,

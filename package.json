@@ -38,13 +38,12 @@
     "start:all": "powershell -ExecutionPolicy Bypass -File backend/scripts/start-all.ps1",
     "dev": "node scripts/dev.mjs",
     "db:migrate": "node backend/scripts/prisma-all.js deploy",
-    "test:unit": "node --test backend/booking-service/src/domain/*.test.js backend/court-service/src/domain/*.test.js backend/api-gateway/src/services/composition-service.test.js backend/prisma/seed-guard.test.js backend/scripts/architecture-audit.test.js backend/shared/lib/service-discovery.test.js backend/booking-service/src/services/booking-conflict.test.js backend/booking-service/src/models/booking-schemas.test.js backend/payment-service/src/services/payment-service.test.js backend/payment-service/src/models/payment-schemas.test.js",
+    "test:unit": "node --test backend/booking-service/src/domain/*.test.js backend/court-service/src/domain/*.test.js backend/api-gateway/src/services/composition-service.test.js backend/prisma/seed-guard.test.js backend/scripts/architecture-audit.test.js backend/booking-service/src/services/booking-conflict.test.js backend/booking-service/src/models/booking-schemas.test.js backend/payment-service/src/services/payment-service.test.js backend/payment-service/src/models/payment-schemas.test.js backend/shared/http/*.test.js backend/shared/middleware/*.test.js backend/user-service/src/services/*.test.js",
     "test:integration": "node --env-file=.env backend/scripts/run-integration-tests.js",
     "test:ui": "node --env-file=.env scripts/test-ui.mjs",
     "test:api": "node --env-file=.env --test backend/scripts/wallet-api.test.js",
     "test:broker": "node --env-file=.env --test backend/scripts/broker-recovery.test.js",
     "test:migrations": "node --env-file=.env --test backend/scripts/migrations.test.js",
-    "test:replicas": "node --env-file=.env --test backend/scripts/replicas-api.test.js",
     "test:confirmed": "node --test backend/scripts/confirmed-overlap-api.test.js"
   },
   "dependencies": {

@@ -3,6 +3,7 @@ const {
   DbOutboxRepository,
   consumeOnce,
   enqueue,
+  json,
   lock,
 } = require("../../../shared/lib/db-messaging");
 const { AppError } = require("../../../shared/lib/errors");
@@ -12,6 +13,7 @@ class UserRepository extends DbOutboxRepository {
   }
   async bootstrap(tx, input) {
     await lock(tx, [`profile:${input.userId}`]);
+    if (await tx.userSaga.findFirst({ where: { kind: "DELETE", target: input.userId } })) return null;
     const existing = await tx.userProfile.findUnique({
       where: { userId: input.userId },
     });
@@ -63,11 +65,14 @@ class UserRepository extends DbOutboxRepository {
   createProfile(input) {
     return this.bootstrapProfile(input);
   }
-  updateProfile(userId, changes, expectedVersion) {
-    return prisma.$transaction(async (tx) => {
+  updateProfile(userId, changes, expectedVersion, transaction, sagaId) {
+    const action = async (tx) => {
       await lock(tx, [`profile:${userId}`]);
+      if (await tx.userSaga.findFirst({ where: { kind: "DELETE", target: userId } })) throw new AppError(409, "ACCOUNT_DELETING", "Tài khoản đang được xóa.");
       const profile = await tx.userProfile.findUnique({ where: { userId } });
       if (!profile) return null;
+      const pending = await tx.userSaga.findFirst({ where: { target: { in: [userId, profile.email] }, status: "PENDING" } });
+      if (pending && pending.id !== sagaId) throw new AppError(409, "USER_OPERATION_PENDING", "Tài khoản đang có thao tác chưa hoàn tất.");
       if (expectedVersion && profile.version !== Number(expectedVersion))
         throw new AppError(
           409,
@@ -90,7 +95,7 @@ class UserRepository extends DbOutboxRepository {
           profileId: updated.id,
           action: "PROFILE_UPDATED",
           changedBy: userId,
-          payload: changes,
+          payload: json(changes),
         },
       });
       await enqueue(
@@ -101,10 +106,15 @@ class UserRepository extends DbOutboxRepository {
         updated,
       );
       return updated;
+    };
+    return (transaction ? action(transaction) : prisma.$transaction(action)).catch(error => {
+      if (error.code === "P2002" && error.meta?.target?.includes("phone"))
+        throw new AppError(409, "PHONE_TAKEN", "Số điện thoại này đã được sử dụng bởi tài khoản khác");
+      throw error;
     });
   }
-  deleteProfileByUserId(userId) {
-    return prisma.$transaction(async (tx) => {
+  deleteProfileByUserId(userId, transaction) {
+    const action = async (tx) => {
       await lock(tx, [`profile:${userId}`]);
       const profile = await tx.userProfile.findUnique({ where: { userId } });
       if (!profile) return { count: 0 };
@@ -115,7 +125,8 @@ class UserRepository extends DbOutboxRepository {
         version: profile.version + 1,
       });
       return { count: 1 };
-    });
+    };
+    return transaction ? action(transaction) : prisma.$transaction(action);
   }
 }
 module.exports = { UserRepository };

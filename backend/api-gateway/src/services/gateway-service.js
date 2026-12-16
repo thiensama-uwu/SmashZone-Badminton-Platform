@@ -16,8 +16,6 @@ function createGatewayService(config) {
     lockMs: 60000,
   });
   const bookingLimiter = createRateLimiter({ limit: 40, windowMs: 60000 });
-  const { ServiceDiscovery } = require("../../../shared/lib/service-discovery");
-  const discovery = new ServiceDiscovery();
 
   const publicRoutes = [
     { method: "GET", pattern: /^\/auth\/capabilities$/ },
@@ -146,7 +144,7 @@ function createGatewayService(config) {
     }
   }
 
-  function assertAccess(req) {
+  async function assertAccess(req) {
     if (matchRoute(publicRoutes, req)) {
       return null;
     }
@@ -162,6 +160,8 @@ function createGatewayService(config) {
     } catch {
       throw new AppError(401, "INVALID_TOKEN", "Phiên đăng nhập đã hết hạn.");
     }
+    const current = await require("../../../shared/middleware/auth").assertActiveAccount(auth.sub, config);
+    auth.roles = current.roles;
     if (matchRoute(adminRoutes, req) && !auth.roles.includes("admin")) {
       throw new AppError(403, "FORBIDDEN", "Admin role required");
     }
@@ -193,7 +193,7 @@ function createGatewayService(config) {
   async function proxy(req, res) {
     validate(req);
     await applyRateLimit(req);
-    assertAccess(req);
+    await assertAccess(req);
 
     const target = resolveTarget(req.path);
 
@@ -201,8 +201,7 @@ function createGatewayService(config) {
       throw new AppError(404, "ROUTE_NOT_FOUND", "Gateway route not found");
     }
 
-    const instance = await discovery.choose(target);
-    const url = `${instance}${req.originalUrl}`;
+    const url = `${target}${req.originalUrl}`;
     let response;
     try {
       response = await fetch(url, {
@@ -219,7 +218,6 @@ function createGatewayService(config) {
         signal: AbortSignal.timeout(12000),
       });
     } catch (error) {
-      discovery.invalidate(instance);
       throw new AppError(
         502,
         "UPSTREAM_UNAVAILABLE",

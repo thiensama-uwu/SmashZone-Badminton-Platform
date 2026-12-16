@@ -16,6 +16,7 @@ const SERVICE_OWNED_MODELS = {
     "userProfile",
     "profileAuditLog",
     "userOutboxEvent",
+    "userSaga",
   ]),
   "court-service": new Set([
     "court",
@@ -29,6 +30,7 @@ const SERVICE_OWNED_MODELS = {
     "bookingHistory",
     "slotReservation",
     "bookingOutboxEvent",
+    "blockedUser",
   ]),
   "payment-service": new Set([
     "payment",
@@ -38,6 +40,7 @@ const SERVICE_OWNED_MODELS = {
     "paymentWebhookLog",
     "wallet",
     "walletTransfer",
+    "blockedUser",
   ]),
   "notification-service": new Set([
     "notification",

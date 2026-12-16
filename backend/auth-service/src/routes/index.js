@@ -18,7 +18,7 @@ const {
 function createAuthRouter(service, config) {
   const router = express.Router();
   const controller = createAuthController(service);
-  const auth = requireAuth({ jwtSecret: config.jwtSecret });
+  const auth = requireAuth({ jwtSecret: config.jwtSecret, checkAccount: (id) => service.assertActive(id) });
   const internalAuth = requireInternalToken(config);
   router.get(
     "/internal/users/snapshot",
@@ -99,6 +99,9 @@ function createAuthRouter(service, config) {
     controller.internalFindByEmail,
   );
   router.get("/internal/users", internalAuth, controller.internalListUsers);
+  router.post("/internal/users/:id/lock", internalAuth, async (req, res, next) => {
+    try { res.json(await service.repository.lockAccount(req.params.id)); } catch (e) { next(e); }
+  });
   router.get("/internal/users/:id", internalAuth, controller.internalGetUser);
   router.post("/internal/users", internalAuth, controller.internalCreateUser);
   router.put(

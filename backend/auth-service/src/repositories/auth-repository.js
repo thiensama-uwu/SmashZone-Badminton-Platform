@@ -2,6 +2,8 @@ const { prisma } = require("../data/prisma");
 const {
   DbOutboxRepository,
   enqueue,
+  lock,
+  idempotent,
 } = require("../../../shared/lib/db-messaging");
 
 function mapAuthUser(record) {
@@ -25,6 +27,23 @@ class AuthRepository extends DbOutboxRepository {
   constructor() {
     super(prisma, "authOutboxEvent");
   }
+  async assertActiveTx(tx, userId) {
+    await lock(tx, [`account:${userId}`]);
+    const user = await tx.authUser.findUnique({ where: { id: userId } });
+    if (!user || user.status !== "ACTIVE") throw new (require("../../../shared/lib/errors").AppError)(401, "ACCOUNT_DISABLED", "Tài khoản đã bị khóa hoặc xóa.");
+  }
+  async lockAccount(userId) {
+    return prisma.$transaction(async tx => {
+      await lock(tx, [`account:${userId}`]);
+      const user = await tx.authUser.findUnique({ where: { id: userId } });
+      if (!user) return { locked: true, deleted: true };
+      if (user.status !== "DELETING") {
+        await tx.authUser.update({ where: { id: userId }, data: { status: "DELETING", version: { increment: 1 } } });
+        await tx.refreshSession.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } });
+      }
+      return { locked: true };
+    });
+  }
   async findByEmail(email) {
     const record = await prisma.authUser.findUnique({
       where: { email },
@@ -41,8 +60,8 @@ class AuthRepository extends DbOutboxRepository {
     return mapAuthUser(record);
   }
 
-  async createUser({ email, phone, fullName, passwordHash, roles }) {
-    return prisma.$transaction(async (tx) => {
+  async createUser({ email, phone, fullName, passwordHash, roles, operationId, gender, birthDate }) {
+    return prisma.$transaction(tx => idempotent(tx, { userId: "account-create", operation: "auth.create", key: operationId, input: { email, phone, fullName, passwordHash, roles, gender, birthDate } }, async () => {
       const roleRecords = await tx.role.findMany({
         where: { code: { in: roles } },
       });
@@ -67,20 +86,21 @@ class AuthRepository extends DbOutboxRepository {
         email,
         phone: phone || null,
         fullName: fullName || "New customer",
+        gender: gender || null, birthDate: birthDate || null,
         roles,
         version: user.version,
       });
       return mapAuthUser(user);
+    })).catch(error => {
+      if (error.code === "P2002") throw new (require("../../../shared/lib/errors").AppError)(409, "EMAIL_TAKEN", "Email đã tồn tại.");
+      throw error;
     });
   }
 
   async saveRefreshSession(session) {
-    return prisma.refreshSession.create({
-      data: {
-        userId: session.userId,
-        token: session.token,
-        expiresAt: session.expiresAt,
-      },
+    return prisma.$transaction(async tx => {
+      await this.assertActiveTx(tx, session.userId);
+      return tx.refreshSession.create({ data: { userId: session.userId, token: session.token, expiresAt: session.expiresAt } });
     });
   }
 
@@ -124,9 +144,9 @@ class AuthRepository extends DbOutboxRepository {
   }
 
   async updatePassword(userId, passwordHash) {
-    await prisma.authUser.update({
-      where: { id: userId },
-      data: { passwordHash },
+    await prisma.$transaction(async tx => {
+      await this.assertActiveTx(tx, userId);
+      await tx.authUser.update({ where: { id: userId }, data: { passwordHash } });
     });
     return this.findById(userId);
   }
@@ -153,8 +173,9 @@ class AuthRepository extends DbOutboxRepository {
     };
   }
 
-  async updateUserRoles(userId, roleCodes) {
-    await prisma.$transaction(async (tx) => {
+  async updateUserRoles(userId, roleCodes, operationId) {
+    await prisma.$transaction(tx => idempotent(tx, { userId, operation: "auth.roles", key: operationId, input: { roleCodes } }, async () => {
+      await this.assertActiveTx(tx, userId);
       const roleRecords = await tx.role.findMany({
         where: { code: { in: roleCodes } },
       });
@@ -179,13 +200,18 @@ class AuthRepository extends DbOutboxRepository {
         roles: roleCodes,
         version: user.version,
       });
-    });
+      return { applied: true };
+    }));
     return this.findById(userId);
   }
 
   async deleteUser(userId) {
     return prisma.$transaction(async (tx) => {
-      const user = await tx.authUser.delete({ where: { id: userId } });
+      await lock(tx, [`account:${userId}`]);
+      const user = await tx.authUser.findUnique({ where: { id: userId } });
+      if (!user) return { deleted: true };
+      if (user.status !== "DELETING") throw new (require("../../../shared/lib/errors").AppError)(409, "ACCOUNT_NOT_LOCKED", "Khóa tài khoản trước khi xóa.");
+      await tx.authUser.delete({ where: { id: userId } });
       await enqueue(tx, "authOutboxEvent", "auth.user_deleted", userId, {
         userId,
         email: user.email,

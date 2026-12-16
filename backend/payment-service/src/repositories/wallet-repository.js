@@ -28,6 +28,19 @@ class WalletRepository extends DbOutboxRepository {
   transaction(action) {
     return prisma.$transaction(action, { maxWait: 15000, timeout: 20000 });
   }
+  async assertUserOpen(tx, userId) {
+    if (!userId) return;
+    await lock(tx, [`blocked-user:${userId}`]);
+    if (await tx.blockedUser.findUnique({ where: { userId } })) throw new AppError(401, "ACCOUNT_DISABLED", "Tài khoản đang được xóa.");
+  }
+  async blockUser(userId) {
+    if (!userId || typeof userId !== "string") throw new AppError(400, "VALIDATION_ERROR", "userId required");
+    return this.transaction(async tx => {
+      await lock(tx, [`blocked-user:${userId}`]);
+      await tx.blockedUser.upsert({ where: { userId }, create: { userId }, update: {} });
+      return { blocked: true };
+    });
+  }
   async ensureWallet(tx, userId) {
     await lock(tx, [`wallet:${SYSTEM_WALLET}`, `wallet:${walletId(userId)}`]);
     await tx.wallet.upsert({
@@ -63,7 +76,7 @@ class WalletRepository extends DbOutboxRepository {
     return wallet;
   }
   async getWallet(userId) {
-    return this.transaction((tx) => this.ensureWallet(tx, userId));
+    return this.transaction(async tx => { await this.assertUserOpen(tx, userId); return this.ensureWallet(tx, userId); });
   }
   async walletHistory(userId) {
     return prisma.walletTransfer.findMany({
@@ -113,6 +126,7 @@ class WalletRepository extends DbOutboxRepository {
           input: { userId, amount, note },
         },
         async () => {
+          for (const id of [...new Set([actor.sub, userId])].sort()) await this.assertUserOpen(tx, id);
           const wallet = await this.ensureWallet(tx, userId);
           if (wallet.balance + amount > 2000000000)
             throw new AppError(
@@ -219,8 +233,11 @@ class WalletRepository extends DbOutboxRepository {
   }
   async handleEvent(event) {
     return consumeOnce(prisma, "payment-service", event, async (tx, p) => {
-      if (event.event_type === "auth.user_created")
+      if (event.event_type === "auth.user_created") {
+        await lock(tx, [`blocked-user:${p.userId}`]);
+        if (await tx.blockedUser.findUnique({ where: { userId: p.userId } })) return;
         return this.ensureWallet(tx, p.userId);
+      }
       if (
         ["booking.created", "booking.reschedule_requested"].includes(
           event.event_type,
@@ -272,6 +289,7 @@ class WalletRepository extends DbOutboxRepository {
           input: { paymentId: id },
         },
         async () => {
+          await this.assertUserOpen(tx, actor.sub);
           await lock(tx, [`payment:${id}`]);
           const payment = await tx.payment.findUnique({ where: { id } });
           if (!payment)
@@ -280,6 +298,7 @@ class WalletRepository extends DbOutboxRepository {
               "PAYMENT_NOT_FOUND",
               "Chưa tìm thấy yêu cầu thanh toán.",
             );
+          if (payment.userId !== actor.sub) await this.assertUserOpen(tx, payment.userId);
           if (payment.userId !== actor.sub && !privileged(actor))
             throw new AppError(
               403,

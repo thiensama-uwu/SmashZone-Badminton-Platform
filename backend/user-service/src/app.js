@@ -7,6 +7,8 @@ const { createUserRouter } = require("./routes");
 const repository = new UserRepository();
 const service = new UserService({ repository, config });
 
+service.sagas.runner.start();
+
 const app = createServiceApp({
   serviceName: config.serviceName,
   registerRoutes(expressApp) {

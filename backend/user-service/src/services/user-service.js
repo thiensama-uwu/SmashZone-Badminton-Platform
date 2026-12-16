@@ -1,12 +1,12 @@
 const { AppError } = require("../../../shared/lib/errors");
 const { requestJson } = require("../../../shared/lib/http-client");
-const { hashPassword } = require("../../../shared/utils/password");
 
 function mergeUserProfile(authUser, profile) {
   if (!authUser) return null;
   return {
     id: authUser.id,
     email: authUser.email,
+    status: authUser.status,
     roles: authUser.roles || [],
     fullName: profile?.fullName || null,
     phone: profile?.phone || null,
@@ -21,6 +21,7 @@ class UserService {
   constructor({ repository, config }) {
     this.repository = repository;
     this.config = config;
+    this.sagas = new (require("./user-sagas").UserSagas)({ repository, config });
   }
 
   _internalHeaders() {
@@ -34,46 +35,8 @@ class UserService {
     });
   }
 
-  async adminCreateUser(input) {
-    const existing = await this._authRequest(
-      "GET",
-      `/internal/users/by-email?email=${encodeURIComponent(input.email)}`,
-    );
-    if (existing?.user)
-      throw new AppError(409, "EMAIL_TAKEN", "Email already exists");
-
-    const passwordHash = await hashPassword(input.password);
-    const authUser = await this._authRequest("POST", "/internal/users", {
-      email: input.email,
-      passwordHash,
-      roles: input.roles,
-      fullName: input.fullName,
-      phone: input.phone,
-    });
-
-    try {
-      const profile = await this.repository.createProfile({
-        userId: authUser.id,
-        email: input.email,
-        fullName: input.fullName,
-        phone: input.phone,
-        gender: input.gender,
-        birthDate: input.birthDate,
-      });
-      return mergeUserProfile(authUser, profile);
-    } catch (err) {
-      await this._authRequest("DELETE", `/internal/users/${authUser.id}`).catch(
-        () => {},
-      );
-      if (err?.code === "P2002" && err?.meta?.target?.includes("phone")) {
-        throw new AppError(
-          409,
-          "PHONE_TAKEN",
-          "Số điện thoại này đã được sử dụng bởi tài khoản khác",
-        );
-      }
-      throw err;
-    }
+  async adminCreateUser(input, meta) {
+    return this.sagas.submit("CREATE", input.email.toLowerCase(), input, meta);
   }
 
   async bootstrapProfile(input) {
@@ -184,59 +147,39 @@ class UserService {
     return mergeUserProfile(authUser, profile);
   }
 
-  async updateUser(userId, input) {
-    await this.getUser(userId);
-
+  async updateUser(userId, input, meta = {}) {
+    const fields = ["fullName", "phone", "gender", "birthDate"];
+    const changesProfile = fields.some(key => input[key] !== undefined);
+    if (input.roles && changesProfile) return this.sagas.submit("UPDATE", userId, input, meta);
+    const user = await this.getUser(userId);
+    if (user.status !== "ACTIVE") throw new AppError(409, "ACCOUNT_DELETING", "Tài khoản đang được xóa.");
     if (input.roles) {
-      await this._authRequest("PUT", `/internal/users/${userId}/roles`, {
-        roles: input.roles,
-      });
+      await this.repository.prisma.$transaction(async tx => {
+        await require("../../../shared/lib/db-messaging").lock(tx, [`profile:${userId}`]);
+        if (await tx.userSaga.findFirst({ where: { target: { in: [userId, user.email] }, status: "PENDING" } }))
+          throw new AppError(409, "USER_OPERATION_PENDING", "Tài khoản đang có thao tác chưa hoàn tất.");
+        await this._authRequest("PUT", `/internal/users/${encodeURIComponent(userId)}/roles`, {
+          roles: input.roles,
+          operationId: `roles:${meta.actorId}:${meta.key || require("node:crypto").randomUUID()}`,
+        });
+      }, { timeout: 15000 });
+    } else if (changesProfile) {
+      const { prisma } = this.repository;
+      const { idempotent } = require("../../../shared/lib/db-messaging");
+      await prisma.$transaction(tx => idempotent(tx, {
+        userId: meta.actorId, operation: `admin.profile:${userId}`, key: meta.key, input,
+      }, async () => {
+        const profile = await tx.userProfile.findUnique({ where: { userId } });
+        if (!profile) throw new AppError(404, "PROFILE_NOT_FOUND", "Không tìm thấy hồ sơ.");
+        return this.repository.updateProfile(userId, { ...profile, ...input }, undefined, tx);
+      }));
     }
-    if (
-      input.fullName ||
-      input.phone ||
-      input.gender ||
-      input.birthDate !== undefined
-    ) {
-      const profile = await this.repository.findProfileByUserId(userId);
-      if (profile) {
-        try {
-          await this.repository.updateProfile(userId, {
-            fullName: input.fullName ?? profile.fullName,
-            phone: input.phone ?? profile.phone,
-            gender: input.gender ?? profile.gender,
-            birthDate: input.birthDate ?? profile.birthDate,
-          });
-        } catch (err) {
-          if (err?.code === "P2002" && err?.meta?.target?.includes("phone")) {
-            throw new AppError(
-              409,
-              "PHONE_TAKEN",
-              "Số điện thoại này đã được sử dụng bởi tài khoản khác",
-            );
-          }
-          throw err;
-        }
-      }
-    }
-    return this.getUser(userId);
+    return { status: "COMPLETED", result: await this.getUser(userId) };
   }
 
-  async hardDeleteUser(userId) {
-    await this.getUser(userId);
-    await requestJson(
-      "POST",
-      `${this.config.bookingServiceUrl}/internal/bookings/anonymize-user`,
-      {
-        headers: this._internalHeaders(),
-        body: { userId },
-      },
-    );
-    await this.repository.deleteProfileByUserId(userId);
-    await this._authRequest("DELETE", `/internal/users/${userId}`);
+  async hardDeleteUser(userId, meta) {
+    return this.sagas.submit("DELETE", userId, {}, meta);
   }
+
 }
-
-module.exports = {
-  UserService,
-};
+module.exports = { UserService };

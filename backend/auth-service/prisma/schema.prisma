@@ -20,6 +20,7 @@ model Role {
 }
 
 model AuthUser {
+  status String @default("ACTIVE")
   version Int @default(1)
   id              String             @id @default(cuid())
   email           String             @unique
