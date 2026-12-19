@@ -262,12 +262,13 @@ const USERS_SEED = [
 const EXTRA_COURTS = [
   {
     id: "court_demo_e",
-    name: "Sân Demo E",
-    slug: "san-demo-e-hai-chau",
-    address: "Vị trí mô phỏng E — Q. Hải Châu, Đà Nẵng (sân giả lập)",
+    name: "Sân Cầu Lông Hòa Cường",
+    slug: "san-cau-long-hoa-cuong-da-nang",
+    address: "45 Núi Thành, P. Hòa Thuận Đông, Q. Hải Châu, TP. Đà Nẵng",
     description:
-      "Sân giả lập phục vụ demo tìm kiếm lân cận và kiểm thử đặt sân.",
+      "Cụm 6 sân thảm PVC trong nhà, hệ thống thông gió tốt, cho thuê vợt và cầu tại quầy.",
     surface: "PVC",
+    imageUrl: "/courts/quan-khu-5.svg",
     latitude: 16.054,
     longitude: 108.202,
     price: 95000,
@@ -279,12 +280,13 @@ const EXTRA_COURTS = [
   },
   {
     id: "court_demo_f",
-    name: "Sân Demo F",
-    slug: "san-demo-f-thanh-khe",
-    address: "Vị trí mô phỏng F — Q. Thanh Khê, Đà Nẵng (sân giả lập)",
+    name: "Sân Cầu Lông Thanh Khê",
+    slug: "san-cau-long-thanh-khe-da-nang",
+    address: "212 Điện Biên Phủ, P. Chính Gián, Q. Thanh Khê, TP. Đà Nẵng",
     description:
-      "Sân giả lập mặt gỗ chuẩn thi đấu, có bãi đậu xe rộng rãi.",
+      "Mặt sân gỗ tự nhiên đàn hồi cao, phù hợp tập luyện nâng cao và giao lưu nhóm cố định.",
     surface: "wood",
+    imageUrl: "/courts/chi-lang.svg",
     latitude: 16.068,
     longitude: 108.188,
     price: 115000,
@@ -296,12 +298,13 @@ const EXTRA_COURTS = [
   },
   {
     id: "court_demo_g",
-    name: "Sân Demo G",
-    slug: "san-demo-g-ngu-hanh-son",
-    address: "Vị trí mô phỏng G — Q. Ngũ Hành Sơn, Đà Nẵng (sân giả lập)",
+    name: "Sân Cầu Lông Ngũ Hành Sơn",
+    slug: "san-cau-long-ngu-hanh-son-da-nang",
+    address: "88 Lê Văn Hiến, P. Khuê Mỹ, Q. Ngũ Hành Sơn, TP. Đà Nẵng",
     description:
-      "Sân giả lập khu vực gần biển, thoáng mát, đèn LED chống chói.",
+      "Không gian thoáng rộng gần khu dân cư, mặt sân nhựa thể thao dễ di chuyển, giá mềm cho sinh viên.",
     surface: "plastic",
+    imageUrl: "/courts/son-tra.svg",
     latitude: 16.038,
     longitude: 108.241,
     price: 85000,
@@ -313,12 +316,13 @@ const EXTRA_COURTS = [
   },
   {
     id: "court_demo_h",
-    name: "Sân Demo H",
-    slug: "san-demo-h-cam-le",
-    address: "Vị trí mô phỏng H — Q. Cẩm Lệ, Đà Nẵng (sân giả lập)",
+    name: "Sân Cầu Lông Cẩm Lệ Arena",
+    slug: "san-cau-long-cam-le-arena-da-nang",
+    address: "16 Cách Mạng Tháng 8, P. Khuê Trung, Q. Cẩm Lệ, TP. Đà Nẵng",
     description:
-      "Sân giả lập VIP có điều hòa nhẹ và quầy nước nội bộ.",
+      "Sân VIP thảm PVC chuẩn quốc tế, có khu nghỉ ngơi mát mẻ, wifi miễn phí và quầy nước nội bộ.",
     surface: "PVC",
+    imageUrl: "/courts/tien-son.svg",
     latitude: 16.025,
     longitude: 108.208,
     price: 140000,
@@ -381,10 +385,10 @@ const COURTS_SEED = [
     description: dc.description,
     latitude: dc.latitude,
     longitude: dc.longitude,
-    imageUrl: "/courts/default-court.svg",
+    imageUrl: dc.imageUrl,
     ...BASE_COURT_META[dc.id],
   })),
-  ...EXTRA_COURTS.map((c) => ({ ...c, imageUrl: "/courts/default-court.svg" })),
+  ...EXTRA_COURTS,
 ];
 
 const CUSTOMERS = USERS_SEED.filter((u) => u.role === "customer");
@@ -728,7 +732,16 @@ async function main() {
     const snap = await courtPrisma.$transaction(async (tx) => {
       const court = await tx.court.upsert({
         where: { id: c.id },
-        update: {},
+        update: {
+          name: c.name,
+          slug: c.slug,
+          address: c.address,
+          description: c.description,
+          imageUrl: c.imageUrl,
+          surface: c.surface,
+          latitude: c.latitude,
+          longitude: c.longitude,
+        },
         create: {
           id: c.id,
           branchId: "branch_dn_1",

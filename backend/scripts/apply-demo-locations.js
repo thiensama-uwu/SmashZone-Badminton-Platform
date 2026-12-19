@@ -18,22 +18,14 @@ async function main() {
       if (
         court.name === seed.name &&
         court.latitude !== null &&
-        court.longitude !== null
+        court.longitude !== null &&
+        court.imageUrl === seed.imageUrl
       ) {
-        if (
-          [
-            "/courts/quan-khu-5.svg",
-            "/courts/chi-lang.svg",
-            "/courts/son-tra.svg",
-            "/courts/tien-son.svg",
-          ].includes(court.imageUrl)
-        )
-          await repository.updateCourt(seed.id, { imageUrl: seed.imageUrl });
         continue;
       }
       const { id, legacyName, ...data } = seed;
       await repository.updateCourt(id, data);
-      console.log("Applied fixed demo location: " + data.name);
+      console.log("Applied court details: " + data.name);
     }
   } finally {
     await prisma.$disconnect();
