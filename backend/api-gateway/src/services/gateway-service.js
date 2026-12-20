@@ -242,7 +242,7 @@ function createGatewayService(config) {
   }
 
   async function uploadImage(req, file) {
-    assertAccess(req);
+    await assertAccess(req);
     if (!file) {
       throw new AppError(400, "VALIDATION_ERROR", "Missing image file");
     }

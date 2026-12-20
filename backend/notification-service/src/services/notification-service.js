@@ -33,10 +33,41 @@ function bookingLine(booking) {
   return `Mã ${code}, ${date}, ${booking.startTime}-${booking.endTime}`;
 }
 
+function reminderSkipReason(booking, snapshot, now) {
+  if (!booking) return "BOOKING_NOT_FOUND";
+  if (booking.status !== "CONFIRMED") return "BOOKING_NOT_CONFIRMED";
+  if (!booking.userId || booking.userId !== snapshot?.userId)
+    return "BOOKING_RECIPIENT_CHANGED";
+  if (
+    ["courtId", "date", "startTime", "endTime"].some(
+      (key) => booking[key] !== snapshot?.[key],
+    )
+  )
+    return "BOOKING_SCHEDULE_CHANGED";
+
+  // Matching the outer time range alone misses changes to disjoint segments.
+  const segmentsOf = (value) =>
+    (value.segments?.length ? value.segments : [value])
+      .map(({ startTime, endTime }) => `${startTime}-${endTime}`)
+      .sort();
+  if (
+    JSON.stringify(segmentsOf(booking)) !==
+    JSON.stringify(segmentsOf(snapshot))
+  )
+    return "BOOKING_SCHEDULE_CHANGED";
+
+  const startsAt = Date.parse(`${booking.date}T${booking.startTime}:00+07:00`);
+  if (!Number.isFinite(startsAt) || startsAt <= now)
+    return "BOOKING_ALREADY_STARTED";
+  return null;
+}
+
 class NotificationService {
-  constructor({ repository, config }) {
+  constructor({ repository, config, httpClient = requestJson, now = Date.now }) {
     this.repository = repository;
     this.config = config;
+    this.httpClient = httpClient;
+    this.now = now;
   }
 
   async saveSubscription(userId, subscription) {
@@ -70,7 +101,7 @@ class NotificationService {
     }
 
     try {
-      return await requestJson(
+      return await this.httpClient(
         "GET",
         `${this.config.bookingServiceUrl}/internal/bookings/${bookingId}`,
         { headers: { "x-internal-token": this.config.internalServiceToken } },
@@ -85,7 +116,7 @@ class NotificationService {
   }
 
   async _fetchStaffUserIds() {
-    const res = await requestJson(
+    const res = await this.httpClient(
       "GET",
       this.config.authServiceUrl + "/internal/users/staff-ids",
       { headers: { "x-internal-token": this.config.internalServiceToken } },
@@ -99,9 +130,26 @@ class NotificationService {
     const id =
       event.payload?.bookingId ||
       (event.event_type.startsWith("booking.") ? event.aggregate_id : null);
-    const booking = id
-      ? await this._fetchBookingBrief(id, event.payload)
-      : null;
+    let booking = null;
+    if (event.event_type === "booking.reminder") {
+      try {
+        // A queued reminder is a snapshot; re-read before creating a notification.
+        if (id) booking = await this._fetchBookingBrief(id);
+      } catch (error) {
+        if (error.status !== 404) throw error; // Keep transient failures retryable.
+      }
+      const reason = reminderSkipReason(booking, event.payload, this.now());
+      if (reason) {
+        this.config.logger?.info("Reminder skipped", {
+          bookingId: id,
+          eventId: event.event_id,
+          reason,
+        });
+        return this.repository.skipReminder(event, reason);
+      }
+    } else if (id) {
+      booking = await this._fetchBookingBrief(id, event.payload);
+    }
     const recipients = [];
     if (customer) {
       const userId = event.payload?.userId || booking?.userId;
