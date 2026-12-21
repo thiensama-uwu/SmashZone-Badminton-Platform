@@ -1,2 +1,4 @@
+name: smashzone
+
 include:
   - infra/docker-compose.yml
