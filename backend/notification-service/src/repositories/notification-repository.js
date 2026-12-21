@@ -10,6 +10,21 @@ class NotificationRepository extends DbOutboxRepository {
   constructor() {
     super(prisma, "notificationOutboxEvent");
   }
+  skipReminder(event, reason) {
+    return consumeOnce(
+      prisma,
+      "notification-dispatch",
+      event,
+      async (tx, payload) => {
+        if (payload.reminderDedupKey)
+          await tx.reminderLog.updateMany({
+            where: { dedupKey: payload.reminderDedupKey, status: "QUEUED" },
+            data: { status: "SKIPPED" },
+          });
+        return { skipped: true, reason };
+      },
+    );
+  }
   dispatch(event, recipients, message, payload) {
     return consumeOnce(prisma, "notification-dispatch", event, async (tx) => {
       for (const userId of [...new Set(recipients)]) {

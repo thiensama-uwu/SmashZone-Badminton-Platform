@@ -205,9 +205,9 @@ class CourtRepository extends DbOutboxRepository {
           },
           policy: {
             create: {
-              refundBeforeHours: 24,
-              refundPercent: 100,
-              rescheduleBeforeHours: 6,
+              refundBeforeHours: input.policy?.refundBeforeHours ?? 24,
+              refundPercent: input.policy?.refundPercent ?? 100,
+              rescheduleBeforeHours: input.policy?.rescheduleBeforeHours ?? 6,
             },
           },
         },
