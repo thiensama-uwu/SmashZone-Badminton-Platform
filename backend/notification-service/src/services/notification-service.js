@@ -8,7 +8,6 @@ const CUSTOMER_EVENT_TYPES = new Set([
   "booking.refunded",
   "payment.failed",
   "booking.expired",
-  "booking.reminder",
   "booking.reschedule_failed",
 ]);
 
@@ -92,6 +91,20 @@ class NotificationService {
     );
     return res.items || [];
   }
+  deliverReminder(tx, booking, courtName, leadHours, key) {
+    // Keep the public eventType for clients. No AMQP round trip within this DB.
+    const event = { event_type: "booking.reminder", aggregate_id: booking.id };
+    const payload = {
+      bookingId: booking.id, bookingCode: booking.bookingCode || null,
+      courtId: booking.courtId, courtName, userId: booking.userId,
+      date: booking.date, startTime: booking.startTime, endTime: booking.endTime,
+      totalAmount: booking.totalAmount ?? null, leadHours, reminderDedupKey: key,
+    };
+    const message = this.buildMessage(event, booking, payload);
+    return this.repository.deliverInApp(tx, event, booking.userId, message, payload,
+      booking.userId + ":" + key);
+  }
+
   async dispatchFromEvent(event) {
     const customer = CUSTOMER_EVENT_TYPES.has(event.event_type),
       staff = STAFF_EVENT_TYPES.has(event.event_type);
@@ -103,11 +116,19 @@ class NotificationService {
       ? await this._fetchBookingBrief(id, event.payload)
       : null;
     const recipients = [];
+    let customerUserId = null;
     if (customer) {
-      const userId = event.payload?.userId || booking?.userId;
-      if (userId) recipients.push(userId);
+      customerUserId = event.payload?.userId || booking?.userId || null;
+      if (customerUserId) recipients.push(customerUserId);
     }
-    if (staff) recipients.push(...(await this._fetchStaffUserIds()));
+    const staffRecipientSet = new Set();
+    if (staff) {
+      const staffIds = await this._fetchStaffUserIds();
+      for (const staffId of staffIds) {
+        staffRecipientSet.add(staffId);
+        recipients.push(staffId);
+      }
+    }
     const payload = {
       ...event.payload,
       bookingId: id,
@@ -120,21 +141,28 @@ class NotificationService {
     return this.repository.dispatch(
       event,
       recipients,
-      this.buildMessage(event, booking, payload),
+      (userId) =>
+        this.buildMessage(event, booking, payload, {
+          isStaff: userId !== customerUserId && staffRecipientSet.has(userId),
+        }),
       payload,
     );
   }
 
-  buildMessage(event, booking, payload) {
+  buildMessage(event, booking, payload, options = {}) {
     const bookingInfo = bookingLine(booking);
     const totalAmount = formatMoney(payload?.totalAmount);
     const refundAmount = formatMoney(payload?.refundAmount || payload?.amount);
     const deltaAmount = formatMoney(payload?.delta);
-    const isStaffEvent = STAFF_EVENT_TYPES.has(event.event_type);
+    const isStaffRecipient =
+      typeof options.isStaff === "boolean"
+        ? options.isStaff
+        : !CUSTOMER_EVENT_TYPES.has(event.event_type) &&
+          STAFF_EVENT_TYPES.has(event.event_type);
 
     switch (event.event_type) {
       case "booking.confirmed":
-        if (isStaffEvent) {
+        if (isStaffRecipient) {
           return bookingInfo
             ? `Khách hàng đã thanh toán thành công. ${bookingInfo}.${totalAmount ? ` Số tiền: ${totalAmount}.` : ""}`
             : `Khách hàng đã thanh toán thành công cho đặt sân.${totalAmount ? ` Số tiền: ${totalAmount}.` : ""}`;

@@ -4,7 +4,11 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 const gateway = process.env.GATEWAY_URL;
 test.skip(gateway !== "http://127.0.0.1:3190", "Fault injection requires the dedicated resilience stack");
-const dockerArgs = ["compose", "--env-file", "artifacts/resilience.env", "-p", "smashzone-resilience", "-f", "infra/docker-compose.yml", "-f", "infra/docker-compose.resilience.yml"];
+const isolated = process.env.SMASHZONE_TEST_PROJECT;
+if (isolated && !/^szmerged[0-9]+$/.test(isolated)) throw Error("Invalid test project");
+const dockerArgs = isolated
+  ? ["compose", "--env-file", "artifacts/merged/empty.env", "-p", isolated, "-f", "infra/docker-compose.yml", "-f", "infra/docker-compose.merged-test.yml"]
+  : ["compose", "--env-file", "artifacts/resilience.env", "-p", "smashzone-resilience", "-f", "infra/docker-compose.yml", "-f", "infra/docker-compose.resilience.yml"];
 function docker(...args: string[]) { execFileSync("docker", [...dockerArgs, ...args], { cwd: path.resolve(".."), stdio: "pipe", timeout: 60000 }); }
 test("admin sees pending deletion, blocked account and eventual completion after destination recovery", async ({ page, request }) => {
   test.setTimeout(120000);

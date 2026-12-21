@@ -15,6 +15,13 @@ const psql =
     ? "C:\\Program Files\\PostgreSQL\\18\\bin\\psql.exe"
     : "psql");
 function sql(database, input) {
+  if (process.env.TEST_PSQL_CONTAINER) {
+    const container = process.env.TEST_PSQL_CONTAINER;
+    assert.match(container, /^szmerged[0-9]+-postgres-1$/);
+    return execFileSync("docker", ["exec", "-i", container, "psql", "-X",
+      "-U", "postgres", "-d", database, "-v", "ON_ERROR_STOP=1", "-At"],
+      { input, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] });
+  }
   return execFileSync(
     psql,
     [
@@ -81,6 +88,19 @@ for (const name of [
         const upgrade = path.join(dir, "0002_booking_wallet/migration.sql");
         if (fs.existsSync(upgrade))
           sql(database, fs.readFileSync(upgrade, "utf8"));
+        if (name === "notification") {
+          const merge = fs.readFileSync(path.join(__dirname, "import-reminder-logs.sql"), "utf8");
+          const batch = (id, state) => `BEGIN;
+            CREATE TEMP TABLE reminder_import (LIKE reminder_logs INCLUDING INDEXES) ON COMMIT DROP;
+            INSERT INTO reminder_import VALUES ('${id}','b','u','c','2198-01-01','09:00','10:00',2,'${state}','${id}',now(),now());
+            ${merge}
+            COMMIT;`;
+          sql(database, batch("old", "SENT"));
+          sql(database, batch("new", "SENT"));
+          sql(database, batch("new", "SENT"));
+          assert.throws(() => sql(database, batch("queued", "QUEUED")), /Unfinished reminders/);
+          assert.equal(sql(database, "SELECT count(*) FROM reminder_logs;").trim(), "2");
+        }
         if (name === "auth")
           assert.equal(
             sql(

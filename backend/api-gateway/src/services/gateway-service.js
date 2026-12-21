@@ -58,7 +58,6 @@ function createGatewayService(config) {
     { method: "POST", pattern: /^\/bookings\/.+\/check-in$/ },
     { method: "POST", pattern: /^\/bookings\/.+\/complete$/ },
     { method: "POST", pattern: /^\/bookings\/.+\/confirm-payment$/ },
-    { method: "POST", pattern: /^\/bookings\/.+\/process-refund$/ },
     { method: "POST", pattern: /^\/bookings\/.+\/no-show$/ },
     { method: "GET", pattern: /^\/payments\/refunds/ },
     { method: "GET", pattern: /^\/reminders\// },
@@ -242,7 +241,7 @@ function createGatewayService(config) {
   }
 
   async function uploadImage(req, file) {
-    assertAccess(req);
+    await assertAccess(req);
     if (!file) {
       throw new AppError(400, "VALIDATION_ERROR", "Missing image file");
     }
@@ -284,6 +283,7 @@ function createGatewayService(config) {
     proxy,
     preflight,
     uploadImage,
+    resolveTarget,
     getOpenApi,
     getUploadsDir: () => uploadsDir,
   };

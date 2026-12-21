@@ -5,6 +5,9 @@
     "description": "Reduced-scope backend collection for frontend integration and demo flows."
   },
   "item": [
+    {"name": "Notification / Reminder status (staff, admin)", "request": {"method": "GET", "header": [{"key": "Authorization", "value": "Bearer {{accessToken}}"}], "url": "{{baseUrl}}/reminders/status"}},
+    {"name": "Notification / Reminder logs (staff, admin)", "request": {"method": "GET", "header": [{"key": "Authorization", "value": "Bearer {{accessToken}}"}], "url": "{{baseUrl}}/reminders/logs"}},
+    {"name": "Notification / Reminder trigger (staff, admin)", "request": {"method": "POST", "header": [{"key": "Authorization", "value": "Bearer {{accessToken}}"}, {"key": "Content-Type", "value": "application/json"}], "url": "{{baseUrl}}/reminders/trigger", "body": {"mode": "raw", "raw": "{\"leadHours\":2}"}}},
     {
       "name": "Auth Register",
       "request": {

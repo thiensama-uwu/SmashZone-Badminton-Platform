@@ -3,93 +3,45 @@ const { prisma } = require("../data/prisma");
 const {
   DbOutboxRepository,
   consumeOnce,
-  lock,
-  enqueue,
 } = require("../../../shared/lib/db-messaging");
 class NotificationRepository extends DbOutboxRepository {
   constructor() {
     super(prisma, "notificationOutboxEvent");
   }
-  dispatch(event, recipients, message, payload) {
+  async deliverInApp(tx, event, userId, message, payload, dedupKey) {
+    const log = await tx.notification.create({
+      data: {
+        userId,
+        eventType: event.event_type,
+        aggregateId: event.aggregate_id,
+        channel: "in-app",
+        message,
+        payload,
+        dedupKey,
+        correlationId: event.correlation_id || null,
+      },
+    });
+    await tx.deliveryAttempt.create({
+      data: {
+        notificationId: log.id,
+        attempt: 1,
+        status: "DELIVERED_IN_APP",
+      },
+    });
+  }
+
+  dispatch(event, recipients, messageOrResolver, payload) {
     return consumeOnce(prisma, "notification-dispatch", event, async (tx) => {
-      for (const userId of [...new Set(recipients)]) {
+      const uniqueRecipients = [...new Set(recipients)];
+      for (const userId of uniqueRecipients) {
         const dedupKey = userId + ":" + event.event_id;
-        const log = await tx.notification.create({
-          data: {
-            userId,
-            eventType: event.event_type,
-            aggregateId: event.aggregate_id,
-            channel: "in-app",
-            message,
-            payload,
-            dedupKey,
-            correlationId: event.correlation_id || null,
-          },
-        });
-        await tx.deliveryAttempt.create({
-          data: {
-            notificationId: log.id,
-            attempt: 1,
-            status: "DELIVERED_IN_APP",
-          },
-        });
+        const message =
+          typeof messageOrResolver === "function"
+            ? messageOrResolver(userId)
+            : messageOrResolver;
+        await this.deliverInApp(tx, event, userId, message, payload, dedupKey);
       }
-      if (event.event_type === "booking.reminder" && payload.reminderDedupKey)
-        await tx.reminderLog.updateMany({
-          where: { dedupKey: payload.reminderDedupKey },
-          data: { status: "SENT" },
-        });
-      return { delivered: recipients.length };
-    });
-  }
-  queueReminder(booking, leadHours) {
-    return prisma.$transaction(async (tx) => {
-      const dedupKey = [
-        "reminder",
-        booking.id,
-        booking.date,
-        booking.startTime,
-        booking.endTime,
-        leadHours,
-      ].join(":");
-      await lock(tx, [dedupKey]);
-      if (await tx.reminderLog.findUnique({ where: { dedupKey } }))
-        return { duplicate: true };
-      await tx.reminderLog.create({
-        data: {
-          bookingId: booking.id,
-          userId: booking.userId,
-          courtId: booking.courtId,
-          bookingDate: booking.date,
-          startTime: booking.startTime,
-          endTime: booking.endTime,
-          leadHours,
-          status: "QUEUED",
-          dedupKey,
-        },
-      });
-      await enqueue(
-        tx,
-        "notificationOutboxEvent",
-        "booking.reminder",
-        booking.id,
-        {
-          ...booking,
-          bookingId: booking.id,
-          leadHours,
-          reminderDedupKey: dedupKey,
-        },
-      );
-      return { queued: true };
-    });
-  }
-  countLogs() {
-    return prisma.reminderLog.count({ where: { status: "SENT" } });
-  }
-  listLogs({ limit = 50 } = {}) {
-    return prisma.reminderLog.findMany({
-      orderBy: { createdAt: "desc" },
-      take: Math.min(200, Math.max(1, limit)),
+      return { delivered: uniqueRecipients.length };
     });
   }
 

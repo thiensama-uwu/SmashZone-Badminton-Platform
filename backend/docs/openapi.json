@@ -2578,7 +2578,7 @@
     },
     "/reminders/status": {
       "get": {
-        "summary": "Admin/staff status for Notification reminder job",
+        "summary": "Admin/staff status for Notification Service (Reminder module)",
         "security": [
           {
             "bearerAuth": []
@@ -2608,7 +2608,7 @@
     },
     "/reminders/logs": {
       "get": {
-        "summary": "Admin/staff logs for Notification reminder job",
+        "summary": "Admin/staff logs for Notification Service (Reminder module)",
         "security": [
           {
             "bearerAuth": []
@@ -2638,14 +2638,15 @@
     },
     "/reminders/trigger": {
       "post": {
-        "summary": "Admin/staff runs reminder sweep",
+        "description": "Returns delivered, stale, skippedDuplicate and failed counts or skipped for a concurrent sweep. queued is retained as zero.",
+        "summary": "Admin/staff runs a local Notification reminder sweep",
         "security": [
           {
             "bearerAuth": []
           }
         ],
         "requestBody": {
-          "required": true,
+          "required": false,
           "content": {
             "application/json": {
               "schema": {

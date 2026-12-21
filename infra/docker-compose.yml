@@ -136,6 +136,8 @@ services:
     environment:
       <<: *urls
       PORT: 3006
+      REMINDER_LEAD_HOURS: ${REMINDER_LEAD_HOURS:-2}
+      REMINDER_CRON_INTERVAL_MS: ${REMINDER_CRON_INTERVAL_MS:-60000}
       NOTIFICATION_DATABASE_URL: postgresql://notification_svc:notification_pass@postgres:5432/notification_db?schema=public
     depends_on: *depends
   report-service:

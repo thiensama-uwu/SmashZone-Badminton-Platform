@@ -3,7 +3,6 @@ const { prisma: userPrisma } = require("../user-service/src/data/prisma");
 const { prisma: bookingPrisma } = require("../booking-service/src/data/prisma");
 const { prisma: paymentPrisma } = require("../payment-service/src/data/prisma");
 const { prisma: notificationPrisma } = require("../notification-service/src/data/prisma");
-const { prisma: reminderPrisma } = require("../reminder-service/src/data/prisma");
 
 const EMAIL_PATTERNS = [
   /^smoke\.user\..*@example\.com$/i,
@@ -63,7 +62,7 @@ async function main() {
     counters.bookingHistories = (await bookingPrisma.bookingHistory.deleteMany({ where: { bookingId: { in: bookingIds } } })).count;
     counters.slotReservations = (await bookingPrisma.slotReservation.deleteMany({ where: { bookingId: { in: bookingIds } } })).count;
     counters.bookings = (await bookingPrisma.booking.deleteMany({ where: { id: { in: bookingIds } } })).count;
-    counters.reminderLogs = (await reminderPrisma.reminderLog.deleteMany({ where: { bookingId: { in: bookingIds } } })).count;
+    counters.reminderLogs = (await notificationPrisma.reminderLog.deleteMany({ where: { bookingId: { in: bookingIds } } })).count;
   } else {
     counters.bookingHistories = 0;
     counters.slotReservations = 0;
@@ -109,6 +108,5 @@ main()
       bookingPrisma.$disconnect(),
       paymentPrisma.$disconnect(),
       notificationPrisma.$disconnect(),
-      reminderPrisma.$disconnect(),
     ]);
   });

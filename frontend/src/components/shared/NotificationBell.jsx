@@ -110,9 +110,17 @@ export default function NotificationBell({
     const next = !open;
     if (next && buttonRef.current) {
       const rect = buttonRef.current.getBoundingClientRect();
+      const below = window.innerHeight - rect.bottom;
+      const above = rect.top;
+      const openUp = below < 480 && above > below;
+      const width = Math.min(360, window.innerWidth * 0.9);
       setDropdownPosition({
-        top: rect.bottom + 8,
-        right: window.innerWidth - rect.right,
+        ...(openUp
+          ? { bottom: window.innerHeight - rect.top + 8 }
+          : { top: rect.bottom + 8 }),
+        maxHeight: Math.max(0, (openUp ? above : below) - 16),
+        right: Math.max(8, Math.min(window.innerWidth - rect.right,
+          window.innerWidth - width - 8)),
       });
     }
     setOpen(next);
@@ -210,8 +218,8 @@ export default function NotificationBell({
             className={`w-[360px] max-w-[90vw] rounded-xl border border-hairline bg-canvas shadow-ambient ${panelClassName}`.trim()}
             style={{
               position: "fixed",
-              top: dropdownPosition.top,
-              right: dropdownPosition.right,
+              ...dropdownPosition,
+              overflowY: "auto",
               zIndex: 9999,
             }}
           >
@@ -274,7 +282,9 @@ export default function NotificationBell({
                       >
                         {formatEventLabel(item.eventType)}
                       </p>
-                      <p className="text-xs text-muted truncate mt-0.5">
+                      <p className={item.eventType === "booking.reminder"
+                        ? "text-xs text-muted break-words mt-0.5"
+                        : "text-xs text-muted truncate mt-0.5"}>
                         {item.message}
                       </p>
                       <p className="text-[11px] text-muted-soft mt-1">

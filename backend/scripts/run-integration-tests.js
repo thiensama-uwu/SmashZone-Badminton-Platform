@@ -41,13 +41,22 @@ async function main() {
         )
       )
         throw Error("Invalid test database");
+      const role = `${name}_svc`;
+      const roleFound = await admin.$queryRawUnsafe(
+        "SELECT 1 FROM pg_roles WHERE rolname=$1",
+        role,
+      );
+      if (!roleFound.length)
+        await admin.$executeRawUnsafe(
+          `CREATE USER "${role}" WITH PASSWORD '${name}_pass'`,
+        );
       const found = await admin.$queryRawUnsafe(
         "SELECT 1 FROM pg_database WHERE datname=$1",
         database,
       );
       if (!found.length)
         await admin.$executeRawUnsafe(
-          `CREATE DATABASE "${database}" OWNER "${name}_svc"`,
+          `CREATE DATABASE "${database}" OWNER "${role}"`,
         );
       const url = new URL(process.env[name.toUpperCase() + "_DATABASE_URL"]);
       url.pathname = "/" + database;

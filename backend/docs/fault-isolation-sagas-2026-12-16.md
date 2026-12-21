@@ -36,7 +36,7 @@ Kế hoạch thực hiện: (1) khảo sát các luồng ghi; (2) tách HTTP/mes
 | Nạp tiền đọc profile; Court gọi availability/quote; Report snapshot; Reminder lấy lịch | RPC đọc + ghi trong DB sở hữu hoặc chỉ đọc: không phải transaction ghi xuyên DB, không thêm Saga |
 | Notification delivery/reminder | Giữ inbox/outbox/receipt trong DB Notification |
 
-Reminder đang chạy trong Notification service. Thư mục reminder-service cũ không thuộc workspace/Compose vận hành hiện tại, không được đưa thêm vào kiến trúc.
+Reminder và Notification cùng thuộc Notification Service. Nhật ký và thông báo được ghi trong một giao dịch tại notification_db.
 
 ## Saga tài khoản
 

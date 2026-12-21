@@ -1,7 +1,10 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
-for (const key of ["REPORT_DATABASE_URL", "NOTIFICATION_DATABASE_URL"])
+for (const key of [
+  "REPORT_DATABASE_URL",
+  "NOTIFICATION_DATABASE_URL",
+])
   if (
     new URL(process.env[key] || "postgresql://localhost:0/no").port !== "55432"
   )
@@ -26,6 +29,9 @@ const {
 const {
   NotificationRepository,
 } = require("../notification-service/src/repositories/notification-repository");
+const {
+  ReminderRepository,
+} = require("../notification-service/src/repositories/reminder-repository");
 const {
   consumeOnce,
   DbOutboxRepository,
@@ -52,13 +58,16 @@ test.after(async () => {
   await notification.notification.deleteMany({
     where: { aggregateId: { startsWith: prefix } },
   });
-  await notification.reminderLog.deleteMany({
-    where: { bookingId: { startsWith: prefix } },
-  });
   await notification.notificationOutboxEvent.deleteMany({
     where: { aggregateId: { startsWith: prefix } },
   });
-  await Promise.all([report.$disconnect(), notification.$disconnect()]);
+  await notification.reminderLog.deleteMany({
+    where: { bookingId: { startsWith: prefix } },
+  });
+  await Promise.all([
+    report.$disconnect(),
+    notification.$disconnect(),
+  ]);
 });
 test("projection ignores stale versions and concurrent duplicate delivery", async () => {
   const repo = new ReportRepository();
@@ -220,8 +229,9 @@ test("notification + inbox + delivery receipt roll back together and duplicate e
     2,
   );
 });
-test("parallel reminder jobs atomically queue one log and one outbox event; moved time can be reminded again", async () => {
-  const repo = new NotificationRepository();
+const { NotificationService } = require("../notification-service/src/services/notification-service");
+test("eight concurrent deliveries commit one reminder, message and receipt, then a new slot", async () => {
+  const repo = new ReminderRepository(new NotificationService({ repository: new NotificationRepository() }));
   const b = {
     id: prefix + "reminder",
     userId: prefix + "user",
@@ -232,23 +242,26 @@ test("parallel reminder jobs atomically queue one log and one outbox event; move
     version: 1,
   };
   const results = await Promise.all(
-    Array.from({ length: 8 }, () => repo.queueReminder(b, 2)),
+    Array.from({ length: 8 }, () => repo.deliver(b, 2, "Sân 1")),
   );
-  assert.equal(results.filter((r) => r.queued).length, 1);
-  assert.equal(
-    await notification.notificationOutboxEvent.count({
-      where: { aggregateId: b.id },
-    }),
-    1,
-  );
-  await repo.queueReminder(
-    { ...b, startTime: "11:00", endTime: "11:30", version: 2 },
-    2,
-  );
-  assert.equal(
-    await notification.reminderLog.count({ where: { bookingId: b.id } }),
-    2,
-  );
+  assert.equal(results.filter((r) => r.delivered).length, 1);
+  const rows = await notification.notification.findMany({
+    where: { aggregateId: b.id }, include: { attempts: true },
+  });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].attempts.length, 1);
+  assert.equal(rows[0].payload.courtName, "Sân 1");
+  const sentLog = await notification.reminderLog.findUnique({
+    where: { dedupKey: rows[0].payload.reminderDedupKey },
+  });
+  assert.equal(sentLog.status, "SENT");
+  await repo.deliver({ ...b, startTime: "11:00", endTime: "11:30" }, 2);
+  assert.equal(await notification.reminderLog.count({ where: { bookingId: b.id } }), 2);
+  assert.equal(await notification.notification.count({ where: { aggregateId: b.id } }), 2);
+  const broken = new ReminderRepository({ deliverReminder() { throw Error("offline"); } });
+  await assert.rejects(broken.deliver(b, 3), /offline/);
+  assert.equal(await notification.reminderLog.count({ where: { bookingId: b.id } }), 2);
+  assert.equal((await repo.deliver(b, 3)).delivered, true);
 });
 
 test("outbox workers claim distinct rows, reclaim expired leases, and never mark a failed publication as sent", async () => {

@@ -130,20 +130,9 @@ export default function BookingManagementPage() {
     },
   );
 
-  // Load courts for name resolution (YC16)
-  const courtsFetcher = useCallback(
-    () => courtsApi.list({ includeInactive: true }),
-    [],
-  );
-  const { data: courtsData } = useApi("admin:courts:all", courtsFetcher, {
-    ttlMs: 120_000,
-  });
-  const courtsList =
-    courtsData?.items || (Array.isArray(courtsData) ? courtsData : []);
-  const getCourtName = (courtId) => {
-    const court = courtsList.find((c) => c.id === courtId);
-    return court?.name || courtId;
-  };
+  // Court name enriched by API Gateway composition (/bookings/history)
+  const getCourtName = (booking) =>
+    booking?.courtName || booking?.court?.name || booking?.courtId || "—";
   // YC16: Get customer name from booking data
   const getCustomerName = (booking) => {
     if (booking.origin === "staff_manual") {
@@ -301,7 +290,7 @@ export default function BookingManagementPage() {
                   </span>,
                 ],
                 ["Khách hàng", getCustomerName(selected)],
-                ["Sân", getCourtName(selected.courtId)],
+                ["Sân", getCourtName(selected)],
                 ["Ngày", selected.date],
               ].map(([label, value], i) => (
                 <div key={i} className="flex justify-between items-center">

@@ -1,6 +1,6 @@
 # SmashZone — đặt sân cầu lông
 
-Bản demo dùng 7 service nghiệp vụ, API Gateway, PostgreSQL riêng cho từng service và RabbitMQ. Đặt sân theo bước **30 phút**; thanh toán bằng **số dư demo**. Mỗi tài khoản được cấp **500.000đ một lần**, admin có thể nạp thêm và tiền thanh toán đi vào **ví nhận chung**.
+Bản demo dùng 7 dịch vụ nghiệp vụ, API Gateway, PostgreSQL riêng cho từng service và RabbitMQ. Đặt sân theo bước **30 phút**; thanh toán bằng **số dư demo**. Mỗi tài khoản được cấp **500.000đ một lần**, admin có thể nạp thêm và tiền thanh toán đi vào **ví nhận chung**.
 
 ## Chạy bằng Docker
 
@@ -57,19 +57,21 @@ flowchart LR
   GW --> Court[Court]
   GW --> Booking[Booking]
   GW --> Payment[Payment / Wallet]
-  GW --> Notification[Notification / Reminder job]
+  GW --> Notification[Notification]
   GW --> Report[Report / CQRS]
   Court -->|operating windows| Booking
   Booking -->|quote / policy| Court
-  Auth & User & Court & Booking & Payment & Notification -->|transactional outbox| MQ[RabbitMQ]
+  Notification -->|Reminder / HTTP| Booking & Court
+  Auth & User & Court & Booking & Payment -->|transactional outbox| MQ[RabbitMQ]
   MQ -->|inbox / local transaction| Booking & Payment & Notification & Report
   Report --> RDB[(Report DB)]
+  Notification --> NDB[(notification_db)]
 ```
 
 | Slide | Phần thực hiện                                                                                                                                                                                                            |
 | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1     | 7 service nghiệp vụ; mỗi service có Prisma client, database và tài khoản PostgreSQL riêng. Gateway ghép dữ liệu qua HTTP.                                                                                                 |
-| 2     | Validation → giới hạn request trong từng instance → JWT → phân quyền → định tuyến → DNS → chọn instance `/ready` → reverse proxy có timeout. Không tự thử lại POST khi kết quả chưa rõ.                                   |
+| 1     | 7 dịch vụ nghiệp vụ. Mỗi dịch vụ có Prisma client, cơ sở dữ liệu và tài khoản PostgreSQL riêng. Gateway ghép dữ liệu qua HTTP.                                                            |
+| 2     | Validation → giới hạn request trong từng instance → JWT → phân quyền → định tuyến trực tiếp đến URL service → reverse proxy có timeout. Không tự thử lại POST khi kết quả chưa rõ.                                        |
 | 3     | Booking có route/controller/service/repository/domain, lịch sử, inbox/outbox, job hết hạn và đối soát.                                                                                                                    |
 | 4     | Court gửi operating windows; Booking merge các khoảng chiếm sân còn hiệu lực rồi tìm phần trống. Lỗi kết nối không được hiểu thành sân trống.                                                                             |
 | 5     | Hold và create là hai request. PostgreSQL advisory lock theo sân/ngày, kiểm tra giao nhau `[start,end)`, ghi booking/reservation/history/outbox trong một transaction.                                                    |
@@ -81,7 +83,7 @@ flowchart LR
 
 `backend/booking-service/src/domain` chứa thuật toán; `backend/court-service/src/domain` tính giá theo từng đơn vị 30 phút từ bảng giá giờ, làm tròn VND và áp dụng phụ thu 10.000đ/30 phút trong khoảng 19–22h. Server trả báo giá cuối cùng. Giờ nghiệp vụ là `Asia/Ho_Chi_Minh`.
 
-Không dùng Redis. Nhắc lịch chạy trong Notification; thư mục `backend/reminder-service` cũ không nằm trong workspace/chương trình khởi động. Các bảng lịch sử thanh toán cũ được giữ lại; tích hợp SePay và các endpoint chuyển khoản/hoàn ngân hàng đã được gỡ. Việc chuyển số liệu thanh toán ngân hàng lịch sử thành số dư ví không nằm trong bản demo này.
+Notification chạy một bộ lập lịch độc lập với Booking. Mặc định cứ 60 giây, mô-đun Reminder lấy các lịch đã xác nhận trong 2 giờ tới qua HTTP và tra tên sân tại Court. Xem [thiết kế, chuyển dữ liệu và kiểm tra sau nâng cấp](backend/docs/notification-reminders.md) trước khi khởi động trên máy đã có dữ liệu.
 
 ## Phát triển và kiểm thử
 

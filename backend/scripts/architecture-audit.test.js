@@ -46,8 +46,8 @@ const SERVICE_OWNED_MODELS = {
     "notification",
     "pushSubscription",
     "deliveryAttempt",
-    "notificationOutboxEvent",
     "reminderLog",
+    "notificationOutboxEvent",
   ]),
   "report-service": new Set(["projection", "reportOutboxEvent"]),
 };

@@ -25,7 +25,6 @@ const TOPOLOGY = {
     "booking.rescheduled",
     "booking.refunded",
     "booking.expired",
-    "booking.reminder",
     "booking.reschedule_failed",
     "payment.failed",
   ],

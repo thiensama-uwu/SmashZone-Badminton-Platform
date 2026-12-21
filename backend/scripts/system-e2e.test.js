@@ -140,7 +140,7 @@ test("full microservices system test: composition, concurrency conflict, reminde
   assert.equal(detail.data.composedBy, "api-gateway");
   assert.ok(detail.data.courtName);
 
-  // 5. Reminder Cron Service + RBAC checks
+  // 5. Notification reminder module + RBAC checks
   const custRemStatus = await api("GET", "/reminders/status", { token: custToken });
   assert.equal(custRemStatus.status, 403);
 
@@ -149,7 +149,7 @@ test("full microservices system test: composition, concurrency conflict, reminde
 
   const remStatus = await api("GET", "/reminders/status", { token: adminToken });
   assert.equal(remStatus.status, 200);
-  assert.equal(remStatus.data.service, "reminder-service");
+  assert.equal(remStatus.data.service, "notification-service");
 
   const remTrigger = await api("POST", "/reminders/trigger", { token: adminToken, body: { leadHours: 2 } });
   assert.equal(remTrigger.status, 200);
