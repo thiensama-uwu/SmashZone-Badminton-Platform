@@ -37,16 +37,16 @@ createBroker({
       });
   })
   .catch((error) =>
-    config.logger.error("Broker setup failed", { reason: error.message }),
+    config.logger.error("Broker setup failed", { error }),
   );
 let sweeping = false;
 const timer = setInterval(async () => {
   if (sweeping) return;
   sweeping = true;
   try {
-    await service.sweepExpiredHolds();
+    await require("../../shared/lib/trace-context").runTask("booking-expiry", () => service.sweepExpiredHolds());
   } catch (error) {
-    config.logger.error("Booking expiry failed", { reason: error.message });
+    config.logger.error("Booking expiry failed", { error });
   } finally {
     sweeping = false;
   }
@@ -57,10 +57,10 @@ const reconciliation = setInterval(async () => {
   if (reconciling) return;
   reconciling = true;
   try {
-    await service.reconcilePayments();
+    await require("../../shared/lib/trace-context").runTask("payment-reconcile", () => service.reconcilePayments());
   } catch (error) {
     config.logger.warn("Booking reconciliation will retry", {
-      reason: error.message,
+      error,
     });
   } finally {
     reconciling = false;

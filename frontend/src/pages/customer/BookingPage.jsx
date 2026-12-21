@@ -419,7 +419,7 @@ export default function BookingPage() {
             })}
           </div>
         )}
-        {!loadingSlots && courtId && date && slots.length === 0 && (
+        {!loadingSlots && !error && courtId && date && slots.length === 0 && (
           <p className="py-6 text-center text-on-surface-variant">
             Chưa có khung giờ khả dụng. Bạn có thể chọn ngày hoặc sân khác.
           </p>

@@ -114,7 +114,7 @@ class AuthService {
       );
     } catch (error) {
       this.config.logger.warn("User profile bootstrap skipped", {
-        reason: error.message,
+        error,
         userId: user.id,
       });
     }
@@ -257,7 +257,7 @@ class AuthService {
         );
       } catch (error) {
         this.config.logger.warn("User profile bootstrap skipped (google)", {
-          reason: error.message,
+          error,
           userId: user.id,
         });
       }

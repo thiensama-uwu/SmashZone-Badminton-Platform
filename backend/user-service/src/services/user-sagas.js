@@ -4,6 +4,7 @@ const { requestJson } = require("../../../shared/lib/http-client");
 const { AppError } = require("../../../shared/lib/errors");
 const { hashPassword } = require("../../../shared/utils/password");
 const { SagaRunner } = require("./saga-runner");
+const { context } = require("../../../shared/lib/trace-context");
 function publicSaga(row) {
   return { operationId: row.id, kind: row.kind, status: row.status, step: row.step,
     attempts: row.attempts, nextAttemptAt: row.nextAttemptAt, error: row.lastError,
@@ -35,7 +36,7 @@ class UserSagas {
       const user = kind !== "CREATE" ? await this.auth("GET", `/internal/users/${encodeURIComponent(target)}`) : null;
       const pending = await tx.userSaga.findFirst({ where: { target: { in: [target, ...(user?.email ? [user.email] : [])] }, OR: [{ status: "PENDING" }, { kind: "DELETE" }] } });
       if (pending) throw new AppError(409, "USER_OPERATION_PENDING", "Tài khoản đang có thao tác chưa hoàn tất.");
-      return tx.userSaga.create({ data: { kind, target, actorId: actorId || "admin", key: operationKey, requestHash: hash, payload, nextAttemptAt: new Date() } });
+      return tx.userSaga.create({ data: { kind, target, correlationId: context().correlationId || randomUUID(), actorId: actorId || "admin", key: operationKey, requestHash: hash, payload, nextAttemptAt: new Date() } });
     });
     // Fast path has the same durable checkpoints as recovery after restart.
     for (let i = 0; i < 6 && row.status === "PENDING" && row.nextAttemptAt <= new Date(); i++) row = await this.runner.advance(row.id) || row;

@@ -1,6 +1,37 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const { createCompositionService } = require("./composition-service");
+const { AppError } = require("../../../shared/lib/errors");
+
+test("invalid successful upstream payload is an error rather than an empty booking history", async () => {
+  const service = createCompositionService(baseConfig, { httpClient: async () => ({}) });
+  await assert.rejects(service.composeBookingHistory({ originalUrl: "/bookings/history", headers: {} }),
+    { status: 502, code: "INVALID_UPSTREAM_RESPONSE", origin: "upstream", upstreamService: "booking-service" });
+});
+
+test("optional enrichment failure preserves bookings and marks partial data", async () => {
+  const service = createCompositionService(baseConfig, { httpClient: async (method, url) => {
+    if (url.includes("/bookings/history")) return { items: [{ id: "b", courtId: "c", userId: "u" }] };
+    if (url.includes("/internal/courts/batch")) return { items: [{ id: "c", name: "Court" }] };
+    throw new AppError(503, "SERVICE_UNAVAILABLE", "offline");
+  } });
+  const result = await service.composeBookingHistory({ originalUrl: "/bookings/history", headers: {}, correlationId: "flow" });
+  assert.equal(result.items[0].id, "b"); assert.equal(result.items[0].userName, null);
+  assert.equal(result.dataStatus.complete, false); assert.equal(result.warnings[0].service, "user-service");
+});
+
+test("schedule must fail when authoritative reservations fail, never return empty/free slots", async () => {
+  const service = createCompositionService(baseConfig, { httpClient: async (method, url) => {
+    if (url.includes("/courts/availability")) return { court: { id: "c" }, slots: [] };
+    throw new AppError(503, "SERVICE_UNAVAILABLE", "booking unavailable");
+  } });
+  await assert.rejects(service.composeSchedule({ query: { courtId: "c", date: "2099-01-01" }, headers: {} }), { status: 503 });
+});
+
+test("booking history is required even if all enrichment services are healthy", async () => {
+  const service = createCompositionService(baseConfig, { httpClient: async () => { throw new AppError(504, "UPSTREAM_TIMEOUT", "timeout"); } });
+  await assert.rejects(service.composeBookingHistory({ originalUrl: "/bookings/history", headers: {} }), { status: 504 });
+});
 
 const baseConfig = {
   courtServiceUrl: "http://court-service:3003",

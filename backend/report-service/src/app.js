@@ -6,11 +6,12 @@ const { ReportService } = require("./services/report-service");
 const { createReportRouter } = require("./routes");
 const repository = new ReportRepository();
 const service = new ReportService({ config, repository });
+service.messagingStatus = () => app.get("broker")?.isConnected ? "connected" : "degraded";
 const app = createServiceApp({
   serviceName: config.serviceName,
   registerRoutes(expressApp) {
     expressApp.use("/reports", (req, res, next) => {
-      if (req.method === "GET" && expressApp.get("projectionReady") === false) return res.status(503).json({ code: "PROJECTION_INITIALIZING", message: "Báo cáo đang khởi tạo dữ liệu." });
+      if (req.method === "GET" && expressApp.get("projectionReady") === false) return next(new (require("../../shared/lib/errors").AppError)(503, "PROJECTION_INITIALIZING", "Báo cáo đang khởi tạo dữ liệu."));
       next();
     });
     expressApp.use(createReportRouter(service, config));
@@ -20,7 +21,7 @@ app.set("defaultPort", config.port);
 app.set("projectionReady", false);
 repository.prisma.projection.findUnique({ where: { id: "system:bootstrap" } }).then(marker => {
   if (marker) app.set("projectionReady", true);
-}).catch(error => config.logger.warn("Report bootstrap marker unavailable", { reason: error.message }));
+}).catch(error => config.logger.warn("Report bootstrap marker unavailable", { error }));
 createBroker({
   amqpUrl: config.amqpUrl,
   serviceName: config.serviceName,
@@ -43,13 +44,13 @@ createBroker({
       if (initialized || rebuilding || !broker.isConnected) return;
       rebuilding = true;
       try {
-        await service.rebuild();
+        await require("../../shared/lib/trace-context").runTask("report-bootstrap", () => service.rebuild());
         await repository.prisma.projection.upsert({ where: { id: "system:bootstrap" }, create: { id: "system:bootstrap", type: "metadata", aggregateId: "bootstrap", version: 1, data: { initialized: true } }, update: { data: { initialized: true } } });
         initialized = true;
         app.set("projectionReady", true);
       } catch (error) {
         config.logger.warn("Report rebuild will retry", {
-          reason: error.message,
+          error,
         });
       } finally { rebuilding = false; }
     };
@@ -61,7 +62,7 @@ createBroker({
     timer.unref();
   })
   .catch((error) =>
-    config.logger.error("Report broker failed", { reason: error.message }),
+    config.logger.error("Report broker failed", { error }),
   );
 app.set("database", require("./data/prisma").prisma);
 module.exports = app;

@@ -50,7 +50,7 @@ class ReportRepository {
   }
   async upsert(tx, item) {
     if (!item?.id || !Number.isInteger(item.data.version))
-      throw new Error("Projection requires aggregate ID and integer version");
+      throw new (require("../../../shared/lib/errors").AppError)(400, "INVALID_EVENT", "Projection requires aggregate ID and integer version");
     const id = `${item.type}:${item.id}`;
     await lock(tx, [`projection:${id}`]);
     const existing = await tx.projection.findUnique({ where: { id } });

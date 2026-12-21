@@ -1,0 +1,50 @@
+# Optional infrastructure. Business services do not depend on these containers.
+services:
+  loki:
+    image: grafana/loki:3.7.0
+    profiles: ["logging"]
+    command: -config.file=/etc/loki/config.yml
+    restart: unless-stopped
+    ports: ["127.0.0.1:${LOKI_PORT:-3101}:3100"]
+    volumes:
+      - ./logging/loki.yml:/etc/loki/config.yml:ro
+      - loki_data:/loki
+    mem_limit: 384m
+    logging: &log_options
+      driver: json-file
+      options: { max-size: "10m", max-file: "3", mode: non-blocking, max-buffer-size: "4m" }
+  alloy:
+    image: grafana/alloy:v1.21.0
+    profiles: ["logging"]
+    command: run --storage.path=/var/lib/alloy/data /etc/alloy/config.alloy
+    restart: unless-stopped
+    environment:
+      COMPOSE_PROJECT: ${COMPOSE_PROJECT_NAME:-smashzone}
+    volumes:
+      - ./logging/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy_data:/var/lib/alloy/data
+    mem_limit: 256m
+    logging: *log_options
+  grafana:
+    image: grafana/grafana:13.3.0
+    profiles: ["logging"]
+    restart: unless-stopped
+    ports: ["127.0.0.1:${GRAFANA_PORT:-3300}:3000"]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Editor
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+    volumes:
+      - ./logging/datasources.yml:/etc/grafana/provisioning/datasources/logs.yml:ro
+      - grafana_data:/var/lib/grafana
+    mem_limit: 384m
+    logging: *log_options
+volumes:
+  loki_data:
+  alloy_data:
+  grafana_data:

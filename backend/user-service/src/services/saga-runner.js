@@ -1,5 +1,6 @@
 // One transaction checkpoints one step. Remote steps must be idempotent:
 // a crash can happen after a remote commit and before this checkpoint commits.
+const { runWithContext } = require("../../../shared/lib/trace-context");
 class SagaRunner {
   constructor({ prisma, perform, logger = console, intervalMs = 1000 }) {
     Object.assign(this, { prisma, perform, logger, intervalMs });
@@ -13,7 +14,11 @@ class SagaRunner {
         const saga = await tx.userSaga.findUnique({ where: { id } });
         if (!saga || saga.status !== "PENDING" || saga.nextAttemptAt > new Date()) return saga;
         attempted = saga;
-        const change = await this.perform(saga, tx);
+        const change = await runWithContext({ service: "user-service", correlationId: saga.correlationId || saga.id,
+          operationId: saga.id }, async () => {
+          this.logger.info?.("User saga step started", { correlationId: saga.correlationId || saga.id, operationId: saga.id, step: saga.step });
+          return this.perform(saga, tx);
+        });
         return tx.userSaga.update({ where: { id }, data: {
           ...JSON.parse(JSON.stringify(change)), step: saga.step + 1, attempts: 0, lastError: null,
           nextAttemptAt: new Date(),
@@ -31,7 +36,8 @@ class SagaRunner {
           ...(permanent ? { payload: {} } : {}),
           nextAttemptAt: new Date(Date.now() + Math.min(60000, 1000 * 2 ** Math.min(attempted.attempts, 6))) },
       });
-      this.logger.warn("User saga step deferred", { operationId: id, step: attempted.step, code: error.code });
+      this.logger.warn("User saga step deferred", { correlationId: attempted.correlationId || id,
+        operationId: id, step: attempted.step, errorCode: error.code, error });
       return this.prisma.userSaga.findUnique({ where: { id } });
     }
   }
@@ -41,7 +47,7 @@ class SagaRunner {
     try {
       const rows = await this.prisma.userSaga.findMany({ where: { status: "PENDING", nextAttemptAt: { lte: new Date() } }, orderBy: { nextAttemptAt: "asc" }, take: 20 });
       for (const row of rows) await this.advance(row.id);
-    } catch (error) { this.logger.warn("User saga worker will retry", { reason: error.message }); }
+    } catch (error) { this.logger.warn("User saga worker will retry", { error }); }
     finally { this.busy = false; }
   }
   start() { this.timer = setInterval(() => void this.tick(), this.intervalMs); this.timer.unref(); void this.tick(); }

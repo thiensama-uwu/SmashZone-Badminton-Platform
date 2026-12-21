@@ -109,7 +109,7 @@ class NotificationService {
     } catch (error) {
       this.config.logger.warn("Booking brief fetch skipped", {
         bookingId,
-        reason: error.message,
+        error,
       });
       throw error;
     }

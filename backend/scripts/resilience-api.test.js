@@ -8,7 +8,9 @@ for (const name of ["auth", "user", "booking", "payment"]) {
   clients[name] = new PrismaClient({ datasources: { db: { url: `postgresql://${name}_svc:${name}_pass@127.0.0.1:55434/${name}_db` } } });
 }
 async function request(method, path, token, body, key = randomUUID(), root = base) {
-  const r = await fetch(root + path, { method, headers: { "content-type": "application/json", ...(token ? { authorization: "Bearer " + token } : {}), "idempotency-key": key }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(15000) });
+  // Docker execFileSync blocks this test driver's event loop past server keep-alive
+  // expiry. Dedicated connections avoid reusing a socket whose FIN is still queued.
+  const r = await fetch(root + path, { method, headers: { connection: "close", "content-type": "application/json", ...(token ? { authorization: "Bearer " + token } : {}), "idempotency-key": key }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(15000) });
   const text = await r.text(); return { status: r.status, data: text ? JSON.parse(text) : null };
 }
 async function api(...args) { const r = await request(...args); assert.ok(r.status >= 200 && r.status < 300, `${args[0]} ${args[1]}: ${r.status} ${r.data?.code}`); return r.data; }

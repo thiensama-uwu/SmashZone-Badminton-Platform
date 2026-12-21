@@ -1,3 +1,4 @@
+import DataStatusNotice from "../../components/DataStatusNotice";
 import { useState, useCallback } from "react";
 import {
   DollarSign,
@@ -217,7 +218,7 @@ export default function ReportsPage() {
   );
 
   const {
-    data: summary,
+    data: summary, error: summaryError,
     loading: loadingS,
     refresh: refreshS,
   } = useApi(
@@ -237,7 +238,7 @@ export default function ReportsPage() {
   }, [period.groupBy, customFrom, customTo]);
 
   const {
-    data: revenue,
+    data: revenue, error: revenueError,
     loading: loadingR,
     refresh: refreshR,
   } = useApi(
@@ -343,6 +344,7 @@ export default function ReportsPage() {
 
   return (
     <div className="space-y-6">
+      <DataStatusNotice data={summary} error={summaryError || revenueError} loading={loadingS || loadingR} />
       <div className="flex items-center justify-between">
         <h2 className="text-xl font-bold" style={textP}>
           Báo cáo & Thống kê

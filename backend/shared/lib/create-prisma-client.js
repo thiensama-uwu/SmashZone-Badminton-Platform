@@ -5,6 +5,7 @@ function createPrismaClient(PrismaClientCtor, serviceName) {
   }
 
   const client = new PrismaClientCtor({
+    errorFormat: "minimal",
     transactionOptions: { maxWait: 15000, timeout: 20000 },
   });
   if (process.env.NODE_ENV !== "production") {

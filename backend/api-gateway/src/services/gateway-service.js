@@ -202,43 +202,16 @@ function createGatewayService(config) {
     }
 
     const url = `${target}${req.originalUrl}`;
-    let response;
-    try {
-      response = await fetch(url, {
-        method: req.method,
-        headers: {
-          "content-type": "application/json",
-          authorization: req.headers.authorization || "",
-          "idempotency-key": req.headers["idempotency-key"] || "",
-          "x-request-id": req.correlationId,
-        },
-        body: ["GET", "HEAD"].includes(req.method)
-          ? undefined
-          : JSON.stringify(req.body || {}),
-        signal: AbortSignal.timeout(12000),
-      });
-    } catch (error) {
-      throw new AppError(
-        502,
-        "UPSTREAM_UNAVAILABLE",
-        "Kết nối dịch vụ bị gián đoạn. Vui lòng thử lại.",
-      );
-    }
-
-    const text = await response.text();
-    res.status(response.status);
-    if (response.headers.get("content-type")?.includes("application/json")) {
-      res.type("application/json");
-      res.send(text);
-      return;
-    }
-
-    res.json({
-      code: response.ok ? "OK" : "DOWNSTREAM_ERROR",
-      message: text,
-      details: null,
-      correlation_id: req.correlationId,
+    const { status, data } = await require("../../../shared/lib/http-client").requestResponse(req.method, url, {
+      headers: { authorization: req.headers.authorization || "", "idempotency-key": req.headers["idempotency-key"] || "", "x-request-id": req.correlationId || "" },
+      body: ["GET", "HEAD"].includes(req.method) ? undefined : req.body || {},
+      timeoutMs: 12000,
+      ...(["GET", "HEAD"].includes(req.method) ? { circuitBreaker: "gateway-read:" + new URL(target).origin } : {}),
     });
+    res.status(status);
+    if (status === 204) { res.send(); return; }
+    res.type("application/json");
+    res.send(JSON.stringify(data));
   }
 
   async function uploadImage(req, file) {

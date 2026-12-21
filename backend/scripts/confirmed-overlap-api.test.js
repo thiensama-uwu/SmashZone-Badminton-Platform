@@ -1,5 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { stableResponse } = require("./helpers/stable-response");
 const { randomUUID } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -135,7 +136,7 @@ test(
           api("GET", "/bookings/history", challenger),
           api("GET", `/courts/availability?courtId=${court.id}&date=${date}`),
         ]);
-        return {
+        return stableResponse({
           original,
           payment,
           payer,
@@ -148,7 +149,7 @@ test(
           occupied: availability.slots.filter(
             (s) => s.startTime >= "09:00" && s.startTime < "10:00",
           ),
-        };
+        });
       }
       const before = await snapshot();
       assert.equal(before.original.status, "CONFIRMED");

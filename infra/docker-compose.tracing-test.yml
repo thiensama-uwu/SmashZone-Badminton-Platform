@@ -1,0 +1,29 @@
+# Dedicated tracing/fault-test overrides. Combine after resilience + logging files.
+services:
+  api-gateway:
+    image: smashzone-backend:tracing
+  auth-service:
+    image: smashzone-backend:tracing
+  user-service:
+    image: smashzone-backend:tracing
+  court-service:
+    image: smashzone-backend:tracing
+  booking-service:
+    image: smashzone-backend:tracing
+  payment-service:
+    image: smashzone-backend:tracing
+  notification-service:
+    image: smashzone-backend:tracing
+  report-service:
+    image: smashzone-backend:tracing
+  db-setup:
+    image: smashzone-backend:tracing
+  frontend:
+    image: smashzone-frontend:tracing
+  alloy:
+    environment:
+      COMPOSE_PROJECT: smashzone-resilience
+  loki:
+    ports: !override ["127.0.0.1:3191:3100"]
+  grafana:
+    ports: !override ["127.0.0.1:3390:3000"]

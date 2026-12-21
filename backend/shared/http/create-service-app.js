@@ -1,6 +1,6 @@
 const express = require("express");
 const cors = require("cors");
-const morgan = require("morgan");
+const { configureLogger, createLogger } = require("../lib/logger");
 const { correlationMiddleware } = require("../middleware/correlation");
 const {
   errorHandler,
@@ -10,6 +10,19 @@ const { metricsMiddleware, metricsHandler } = require("../lib/metrics");
 
 function createServiceApp({ serviceName, registerRoutes }) {
   const app = express();
+  configureLogger(serviceName);
+  const logger = createLogger(serviceName);
+  app.set("serviceName", serviceName);
+  app.set("logger", logger);
+  app.use(correlationMiddleware);
+  app.use((req, res, next) => {
+    const started = Date.now();
+    res.on("finish", () => logger.info("HTTP request completed", {
+      correlationId: req.correlationId, method: req.method, path: req.path,
+      status: res.statusCode, durationMs: Date.now() - started,
+    }));
+    next();
+  });
 
   app.use(
     cors({
@@ -17,29 +30,12 @@ function createServiceApp({ serviceName, registerRoutes }) {
         ? process.env.CORS_ORIGIN.split(",")
         : true,
       credentials: true,
+      exposedHeaders: ["x-request-id", "x-correlation-id"],
     }),
   );
   app.use(express.json());
   app.use(express.urlencoded({ extended: false }));
-  app.use(correlationMiddleware);
   app.use(metricsMiddleware(serviceName));
-  app.use(
-    morgan("combined", {
-      stream: {
-        write(message) {
-          console.log(
-            JSON.stringify({
-              ts: new Date().toISOString(),
-              level: "info",
-              service: serviceName,
-              http_log: message.trim(),
-            }),
-          );
-        },
-      },
-    }),
-  );
-
   app.get("/health", (req, res) => {
     res.json({
       service: serviceName,
@@ -70,8 +66,10 @@ function createServiceApp({ serviceName, registerRoutes }) {
       if (app.get("projectionReady") === false)
         throw Error("Projection initialization pending");
       res.json({ service: serviceName, status: "ready", messaging: serviceName === "api-gateway" ? "not_required" : app.get("broker")?.isConnected ? "connected" : "degraded" });
-    } catch {
-      res.status(503).json({ service: serviceName, status: "starting" });
+    } catch (error) {
+      logger.warn("HTTP dependency not ready", { error, errorCode: "NOT_READY", correlationId: req.correlationId });
+      res.status(503).json({ code: "NOT_READY", message: "Dịch vụ đang khởi tạo.", details: null,
+        correlation_id: req.correlationId, service: serviceName, status: "starting" });
     }
   });
   app.get("/metrics", metricsHandler);

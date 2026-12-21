@@ -115,6 +115,8 @@ async function parseResponse(res) {
     err.code = data?.code;
     err.status = res.status;
     err.details = data?.details;
+    err.correlationId = data?.correlation_id || res.headers.get("x-request-id");
+    if (err.correlationId && res.status >= 500) err.message += ` (Mã hỗ trợ: ${err.correlationId})`;
     throw err;
   }
   return data;

@@ -70,11 +70,10 @@ createBroker({
       await broker.consume(type, (event) => service.dispatchFromEvent(event));
     new OutboxWorker({ repository, broker, logger: config.logger }).start();
     const run = () =>
-      reminders
-        .runReminderSweep()
+      require("../../shared/lib/trace-context").runTask("reminder-sweep", () => reminders.runReminderSweep())
         .catch((error) =>
           config.logger.warn("Reminder sweep failed; will retry", {
-            reason: error.message,
+            error,
           }),
         );
     const timer = setInterval(run, config.reminderCronIntervalMs);
@@ -83,7 +82,7 @@ createBroker({
   })
   .catch((error) =>
     config.logger.error("Notification broker failed", {
-      reason: error.message,
+      error,
     }),
   );
 app.set("database", require("./data/prisma").prisma);

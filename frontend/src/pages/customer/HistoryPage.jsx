@@ -1,3 +1,4 @@
+import DataStatusNotice from "../../components/DataStatusNotice";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { bookingsApi } from "../../api/bookings";
@@ -73,6 +74,7 @@ export default function HistoryPage() {
     [reschedule, setReschedule] = useState(null),
     [busy, setBusy] = useState(false),
     [notice, setNotice] = useState("");
+  const [composition, setComposition] = useState(null);
   const action = useRef(false);
   useEffect(() => {
     let active = true,
@@ -94,6 +96,7 @@ export default function HistoryPage() {
             });
         if (active) {
           setItems(data.items || []);
+          setComposition(id ? data.items?.[0] : data);
           setPagination(data.pagination);
           setError("");
           if (
@@ -178,6 +181,7 @@ export default function HistoryPage() {
   };
   return (
     <div className="p-4 md:p-6 space-y-5 text-on-surface">
+      <DataStatusNotice data={composition} error={error} loading={loading} />
       <div className="flex justify-between items-center">
         <h1 className="text-xl font-bold">Lịch sử đặt sân</h1>
         <button

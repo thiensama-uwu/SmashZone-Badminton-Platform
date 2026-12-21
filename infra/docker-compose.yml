@@ -23,6 +23,9 @@ x-backend: &backend
   image: smashzone-backend:local
   build: { context: .., dockerfile: infra/Dockerfile }
   restart: unless-stopped
+  logging: &bounded-logs
+    driver: json-file
+    options: { max-size: "10m", max-file: "3", mode: non-blocking, max-buffer-size: "4m" }
   healthcheck:
     test:
       [
@@ -39,6 +42,7 @@ x-backend: &backend
 services:
   postgres:
     image: postgres:16-alpine
+    logging: *bounded-logs
     environment:
       {
         POSTGRES_USER: postgres,
@@ -56,6 +60,7 @@ services:
       retries: 10
   rabbitmq:
     image: rabbitmq:3.13-management
+    logging: *bounded-logs
     ports: ["127.0.0.1:5674:5672", "127.0.0.1:15674:15672"]
     volumes: [rabbitmq_data:/var/lib/rabbitmq]
     healthcheck:
@@ -65,6 +70,7 @@ services:
       retries: 10
   db-setup:
     image: smashzone-backend:local
+    logging: *bounded-logs
     build: { context: .., dockerfile: infra/Dockerfile }
     command: node backend/scripts/bootstrap-db.js
     environment:
@@ -81,7 +87,7 @@ services:
     restart: "no"
   api-gateway:
     <<: *backend
-    command: npm run start:gateway
+    command: node backend/api-gateway/bin/www
     environment:
       <<: *urls
       PORT: 3000
@@ -90,7 +96,7 @@ services:
     depends_on: *depends
   auth-service:
     <<: *backend
-    command: npm run start:auth
+    command: node backend/auth-service/bin/www
     environment:
       <<: *urls
       PORT: 3001
@@ -99,7 +105,7 @@ services:
     depends_on: *depends
   user-service:
     <<: *backend
-    command: npm run start:user
+    command: node backend/user-service/bin/www
     environment:
       <<: *urls
       PORT: 3002
@@ -107,7 +113,7 @@ services:
     depends_on: *depends
   court-service:
     <<: *backend
-    command: npm run start:court
+    command: node backend/court-service/bin/www
     environment:
       <<: *urls
       PORT: 3003
@@ -116,7 +122,7 @@ services:
     depends_on: *depends
   booking-service:
     <<: *backend
-    command: npm run start:booking
+    command: node backend/booking-service/bin/www
     environment:
       <<: *urls
       PORT: 3004
@@ -124,7 +130,7 @@ services:
     depends_on: *depends
   payment-service:
     <<: *backend
-    command: npm run start:payment
+    command: node backend/payment-service/bin/www
     environment:
       <<: *urls
       PORT: 3005
@@ -132,7 +138,7 @@ services:
     depends_on: *depends
   notification-service:
     <<: *backend
-    command: npm run start:notification
+    command: node backend/notification-service/bin/www
     environment:
       <<: *urls
       PORT: 3006
@@ -140,13 +146,14 @@ services:
     depends_on: *depends
   report-service:
     <<: *backend
-    command: npm run start:report
+    command: node backend/report-service/bin/www
     environment:
       <<: *urls
       PORT: 3007
       REPORT_DATABASE_URL: postgresql://report_svc:report_pass@postgres:5432/report_db?schema=public
     depends_on: *depends
   frontend:
+    logging: *bounded-logs
     build: { context: .., dockerfile: infra/Dockerfile.frontend }
     ports: ["127.0.0.1:5174:80"]
     depends_on:

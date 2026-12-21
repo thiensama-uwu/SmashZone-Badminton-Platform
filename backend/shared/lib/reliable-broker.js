@@ -1,5 +1,7 @@
 const amqp = require("amqplib");
 const { randomUUID } = require("node:crypto");
+const { runWithContext, validId } = require("./trace-context");
+const { AppError, isRetryable } = require("./errors");
 const EXCHANGE_NAME = "project_cnm.events";
 const REPLAY_EXCHANGE = "project_cnm.replay";
 const TOPOLOGY = {
@@ -62,10 +64,6 @@ async function declareTopology(channel) {
         });
     }
 }
-const reasonOf = (error) =>
-  error?.message ||
-  error?.errors?.map((e) => e.message).join("; ") ||
-  String(error);
 const closeConnection = async (connection) => {
   if (connection)
     try {
@@ -94,6 +92,7 @@ async function createBroker({ amqpUrl, serviceName, logger }) {
     for (const pending of transport.pending.values()) pending.reject(error);
     transport.pending.clear();
     if (current === transport) current = null;
+    if (!stopped) logger.warn("Broker disconnected", { errorCode: "BROKER_DISCONNECTED", error });
     // Each callback closes its own connection, never a replacement connection.
     void closeConnection(transport.connection);
     later();
@@ -151,34 +150,49 @@ async function createBroker({ amqpUrl, serviceName, logger }) {
       lose(transport, Error("Consumer cancelled"));
       return;
     }
+    let event;
     try {
-      await handler(JSON.parse(message.content.toString()));
+      event = JSON.parse(message.content.toString());
+      if (!event || typeof event.event_id !== "string" || typeof event.event_type !== "string" ||
+          (event.schema_version && event.schema_version !== "v1") ||
+          (event.payload !== undefined && (event.payload === null || typeof event.payload !== "object" || Array.isArray(event.payload))))
+        throw new AppError(400, "INVALID_EVENT", "Invalid event envelope");
+      await runWithContext({ service: serviceName, correlationId: validId(event.correlation_id) ? event.correlation_id : event.event_id,
+        eventId: event.event_id, operationId: event.operation_id || event.payload?.operationId || event.aggregate_id }, async () => {
+        logger.info("Event processing started", { eventType: event.event_type, queue });
+        await handler(event);
+        logger.info("Event processing committed", { eventType: event.event_type, queue });
+      });
     } catch (error) {
       if (transport.lost) return; // The broker requeues its unacknowledged delivery.
       const attempt = Number(message.properties.headers?.["x-attempt"] || 0);
       const destination =
-        attempt < RETRY_DELAYS.length
+        isRetryable(error) && attempt < RETRY_DELAYS.length
           ? `${queue}.retry.${attempt + 1}`
           : queue + ".dlq";
       logger.error("Event handling failed", {
+        correlationId: event?.correlation_id || event?.event_id || message.properties.correlationId,
+        eventId: event?.event_id, operationId: event?.operation_id || event?.payload?.operationId || event?.aggregate_id,
         queue,
         attempt,
-        reason: reasonOf(error),
+        errorCode: error.code || (error instanceof SyntaxError ? "INVALID_EVENT" : "EVENT_PROCESSING_FAILED"),
+        retryable: isRetryable(error), error,
         destination,
       });
       try {
         await send(transport, "", destination, message.content, {
           messageId: randomUUID(),
+          correlationId: event?.correlation_id || event?.event_id || message.properties.correlationId,
           headers: {
             ...message.properties.headers,
             "x-attempt": attempt + 1,
-            "x-error": reasonOf(error).slice(0, 500),
+            "x-error-code": error.code || "EVENT_PROCESSING_FAILED",
           },
         });
       } catch (publishError) {
         logger.warn("Retry publish failed; retaining original delivery", {
           queue,
-          reason: reasonOf(publishError),
+          errorCode: "RETRY_PUBLISH_FAILED", error: publishError,
         });
         if (!transport.lost)
           try {
@@ -226,7 +240,7 @@ async function createBroker({ amqpUrl, serviceName, logger }) {
         attached: new Set(),
       };
       connection.on("error", (error) =>
-        logger.warn("AMQP connection error", { reason: reasonOf(error) }),
+        logger.warn("AMQP connection error", { errorCode: "BROKER_CONNECTION_ERROR", error }),
       );
       connection.on("close", () =>
         lose(transport, Error("Broker connection closed")),
@@ -238,7 +252,7 @@ async function createBroker({ amqpUrl, serviceName, logger }) {
       current = transport;
       transport.channel = await connection.createConfirmChannel();
       transport.channel.on("error", (error) =>
-        logger.warn("AMQP channel error", { reason: reasonOf(error) }),
+        logger.warn("AMQP channel error", { errorCode: "BROKER_CHANNEL_ERROR", error }),
       );
       transport.channel.on("close", () =>
         lose(transport, Error("Broker channel closed")),
@@ -259,7 +273,7 @@ async function createBroker({ amqpUrl, serviceName, logger }) {
     } catch (error) {
       if (transport) lose(transport, error);
       logger.warn("Broker unavailable; reconnect scheduled", {
-        reason: reasonOf(error),
+        errorCode: "BROKER_UNAVAILABLE", error,
       });
       later();
     } finally {
@@ -277,7 +291,7 @@ async function createBroker({ amqpUrl, serviceName, logger }) {
         EXCHANGE_NAME,
         event.event_type,
         Buffer.from(JSON.stringify(event)),
-        { messageId: event.event_id + ":" + randomUUID() },
+        { messageId: event.event_id + ":" + randomUUID(), correlationId: event.correlation_id || event.event_id },
       ),
     async consume(pattern, handler) {
       consumers.set(pattern, handler);

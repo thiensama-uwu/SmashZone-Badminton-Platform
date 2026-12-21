@@ -1,3 +1,4 @@
+import DataStatusNotice from "../../components/DataStatusNotice";
 import { useState, useCallback } from "react";
 import {
   TrendingUp,
@@ -281,7 +282,7 @@ export default function DashboardPage() {
   const summaryFetcher = useCallback(() => reportsApi.getSummary(), []);
 
   const {
-    data: bookingData,
+    data: bookingData, error: bookingError,
     loading: loadingB,
     refresh: refreshB,
   } = useApi("admin:bookings:history", bookingFetcher, {
@@ -291,7 +292,7 @@ export default function DashboardPage() {
   });
 
   const {
-    data: summary,
+    data: summary, error: summaryError,
     loading: _loadingR,
     refresh: refreshR,
   } = useApi("admin:reports:summary", summaryFetcher, {
@@ -306,7 +307,7 @@ export default function DashboardPage() {
     [revenueFilter],
   );
   const {
-    data: revenueData,
+    data: revenueData, error: revenueError,
     loading: loadingRevenue,
     refresh: refreshRevenue,
   } = useApi(`admin:dashboard:revenue:${revenueFilter}`, revenueFetcher, {
@@ -469,6 +470,7 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
+      <DataStatusNotice data={summary} error={summaryError || revenueError || bookingError} loading={loadingB} />
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-bold text-[#1a1a1a]">Dashboard</h1>
         <button

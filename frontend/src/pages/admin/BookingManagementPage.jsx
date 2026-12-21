@@ -1,3 +1,4 @@
+import DataStatusNotice from "../../components/DataStatusNotice";
 import { useState, useCallback, useTransition, useRef, useEffect } from "react";
 import { useLocation } from "react-router-dom";
 import {
@@ -250,6 +251,7 @@ export default function BookingManagementPage() {
 
   return (
     <div className="p-6">
+      <DataStatusNotice data={data} error={error} loading={loading} />
       <div className="flex items-center justify-between mb-5">
         <h1 className="text-xl font-bold text-on-surface">Quản lý booking</h1>
         <div className="flex items-center gap-2">

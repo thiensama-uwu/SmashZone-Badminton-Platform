@@ -1,4 +1,5 @@
-﻿import { useState, useEffect } from 'react';
+import DataStatusNotice from "../../components/DataStatusNotice";
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Search, CalendarDays, CreditCard, Star, ArrowRight, MapPin, Award, Sparkles, Heart } from 'lucide-react';
 import { courtsApi } from '../../api/courts';
@@ -39,6 +40,7 @@ export default function HomePage() {
 
   return (
     <div className="bg-canvas text-ink">
+      <DataStatusNotice data={featuredCourts} />
       {/* Hero Section - Airbnb clean canvas & photography */}
       <section className="relative px-4 sm:px-6 lg:px-10 py-12 md:py-16">
         <div className="mx-auto max-w-6xl">

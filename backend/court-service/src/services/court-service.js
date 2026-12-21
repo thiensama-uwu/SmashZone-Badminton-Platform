@@ -88,17 +88,22 @@ class CourtService {
     return court;
   }
   async getFeaturedCourts(limit = 3) {
+    const warnings = [];
     const stats = await requestJson(
       "GET",
       `${this.config.bookingServiceUrl}/internal/bookings/stats/top-courts?days=30&limit=${Math.min(limit, 20)}`,
       { headers: { "x-internal-token": this.config.internalServiceToken } },
-    ).catch(() => ({ items: [] }));
+    ).catch(error => {
+      warnings.push({ code: "POPULARITY_UNAVAILABLE", service: "booking-service", message: "Chưa tải được thống kê lượt đặt sân." });
+      this.config.logger.warn("Court popularity degraded", { error });
+      return null;
+    });
     const counts = new Map(
-      (stats.items || []).map((x) => [x.courtId, x.bookingCount]),
+      (stats?.items || []).map((x) => [x.courtId, x.bookingCount]),
     );
     const { items } = await this.repository.listCourts({ page: 1, limit: 100 });
     return items
-      .map((c) => ({ ...c, bookingCount: counts.get(c.id) || 0 }))
+      .map((c) => ({ ...c, bookingCount: stats ? counts.get(c.id) || 0 : null, warnings, dataStatus: { complete: !warnings.length, consistency: "live" } }))
       .sort((a, b) => b.bookingCount - a.bookingCount)
       .slice(0, limit);
   }
@@ -169,8 +174,11 @@ class CourtService {
           "x-request-id": correlationId || "",
         },
         body: { ...query, windows },
+        circuitBreaker: "booking-availability:" + this.config.bookingServiceUrl,
       },
     );
+    if (!Array.isArray(result?.slots)) throw new AppError(502, "INVALID_UPSTREAM_RESPONSE", "Thiếu dữ liệu lịch đặt sân.", null,
+      { origin: "upstream", upstreamService: "booking-service" });
     return { ...result, court };
   }
   async getPriceQuote(input) {

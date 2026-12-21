@@ -60,6 +60,14 @@ class ReportService {
     this.rebuilding = false;
     this.lastRebuild = null;
   }
+  async freshness() {
+    const latest = await this.repository.prisma.projection.aggregate({ _max: { updatedAt: true }, where: { type: { not: "metadata" } } });
+    const messaging = this.messagingStatus?.() || "unknown";
+    return { dataStatus: { complete: messaging === "degraded" ? false : null, consistency: "eventual", messaging,
+      lastProjectionUpdate: latest._max.updatedAt, rebuilding: this.rebuilding },
+      warnings: [{ code: messaging === "degraded" ? "PROJECTION_DELAYED" : "EVENTUAL_CONSISTENCY",
+        service: "report-service", message: messaging === "degraded" ? "Đồng bộ đang gián đoạn; số liệu có thể chưa cập nhật." : "Số liệu đồng bộ theo sự kiện, có thể có độ trễ." }] };
+  }
   async financials(query = {}) {
     const data = await this.repository.read();
     const inRange = rangeFilter(query);

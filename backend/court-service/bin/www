@@ -4,8 +4,8 @@
  * Module dependencies.
  */
 
+var logger = require("../../shared/lib/runtime-errors").installFatalLogging("court-service");
 var app = require('../app');
-var debug = require('debug')('court-service:server');
 var http = require('http');
 
 /**
@@ -65,11 +65,11 @@ function onError(error) {
   // handle specific listen errors with friendly messages
   switch (error.code) {
     case 'EACCES':
-      console.error(bind + ' requires elevated privileges');
+      logger.error(bind + " requires elevated privileges", { errorCode: error.code, error });
       process.exit(1);
       break;
     case 'EADDRINUSE':
-      console.error(bind + ' is already in use');
+      logger.error(bind + " is already in use", { errorCode: error.code, error });
       process.exit(1);
       break;
     default:
@@ -86,6 +86,6 @@ function onListening() {
   var bind = typeof addr === 'string'
     ? 'pipe ' + addr
     : 'port ' + addr.port;
-  debug('Listening on ' + bind);
+  logger.info("HTTP server listening", { bind });
 }
 

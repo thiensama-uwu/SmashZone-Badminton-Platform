@@ -94,7 +94,7 @@ function createUserController(service, config) {
     submitContact: async (req, res, next) => {
       try {
         // Here we could send an email or save to DB. For now, just log and return 200.
-        console.log("Contact form submitted:", req.body);
+        config.logger.info("Contact form received", { correlationId: req.correlationId });
         res.status(200).json({ success: true, message: "Contact form submitted successfully." });
       } catch (error) {
         next(error);

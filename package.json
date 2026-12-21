@@ -44,7 +44,10 @@
     "test:api": "node --env-file=.env --test backend/scripts/wallet-api.test.js",
     "test:broker": "node --env-file=.env --test backend/scripts/broker-recovery.test.js",
     "test:migrations": "node --env-file=.env --test backend/scripts/migrations.test.js",
-    "test:confirmed": "node --test backend/scripts/confirmed-overlap-api.test.js"
+    "test:confirmed": "node --test backend/scripts/confirmed-overlap-api.test.js",
+    "test:tracing:up": "node backend/scripts/start-tracing-stack.js",
+    "test:tracing:api": "node --test backend/scripts/tracing-api.test.js",
+    "test:tracing:broker": "node --env-file=.env --test backend/scripts/tracing-broker.test.js"
   },
   "dependencies": {
     "@prisma/client": "^6.6.0",

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
+var logger = require("../../shared/lib/runtime-errors").installFatalLogging("reminder-service");
 var app = require('../app');
-var debug = require('debug')('reminder-service:server');
 var http = require('http');
 
 var port = normalizePort(process.env.PORT || app.get('defaultPort') || '3008');
@@ -25,11 +25,11 @@ function onError(error) {
   var bind = typeof port === 'string' ? 'Pipe ' + port : 'Port ' + port;
   switch (error.code) {
     case 'EACCES':
-      console.error(bind + ' requires elevated privileges');
+      logger.error(bind + " requires elevated privileges", { errorCode: error.code, error });
       process.exit(1);
       break;
     case 'EADDRINUSE':
-      console.error(bind + ' is already in use');
+      logger.error(bind + " is already in use", { errorCode: error.code, error });
       process.exit(1);
       break;
     default:
@@ -40,5 +40,5 @@ function onError(error) {
 function onListening() {
   var addr = server.address();
   var bind = typeof addr === 'string' ? 'pipe ' + addr : 'port ' + addr.port;
-  debug('Listening on ' + bind);
+  logger.info("HTTP server listening", { bind });
 }

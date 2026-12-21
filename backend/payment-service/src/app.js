@@ -42,7 +42,7 @@ createBroker({
   })
   .catch((error) =>
     config.logger.error("Payment broker init failed", {
-      reason: error.message,
+      error,
     }),
   );
 let sweeping = false;
@@ -50,9 +50,9 @@ const timer = setInterval(async () => {
   if (sweeping) return;
   sweeping = true;
   try {
-    await service.sweepPendingPayments();
+    await require("../../shared/lib/trace-context").runTask("payment-expiry", () => service.sweepPendingPayments());
   } catch (error) {
-    config.logger.error("Payment expiry failed", { reason: error.message });
+    config.logger.error("Payment expiry failed", { error });
   } finally {
     sweeping = false;
   }

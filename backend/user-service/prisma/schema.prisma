@@ -78,6 +78,7 @@ model UserOutboxEvent {
 
 model UserSaga {
  id String @id @default(cuid())
+ correlationId String? @map("correlation_id")
  kind String
  target String
  actorId String

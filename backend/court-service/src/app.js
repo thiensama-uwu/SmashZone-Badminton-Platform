@@ -36,7 +36,7 @@ createBroker({
     outboxWorker.start();
   })
   .catch((error) => {
-    config.logger.error("Court broker init failed", { reason: error.message });
+    config.logger.error("Court broker init failed", { error });
   });
 
 const app = createServiceApp({

@@ -49,12 +49,16 @@ test("forward recovery survives lost responses at EVERY delete step, stale event
     const held = await bookings.hold({ actor, input: { courtId: randomUUID(), date: "2099-01-01" }, segments: [{ startTime: "09:00", endTime: "10:00" }], quote: { price: 60000, windows: [{ startTime: "06:00", endTime: "22:00" }], policySnapshot: {}, pricingSnapshot: {} }, holdTtlMs: 600000 });
     lostPath = drop === "lock" ? `/internal/users/${user.id}/lock` : drop === "payment" ? "/internal/users/block" : drop === "booking" ? "/internal/bookings/anonymize-user" : `/internal/users/${user.id}`;
     seenLost = false;
-    const operation = await coordinator().submit("DELETE", user.id, {}, { actorId: "test-admin" });
+    const flow = "saga-flow-" + randomUUID();
+    const operation = await require("../shared/lib/trace-context").runWithContext({ correlationId: flow }, () => coordinator().submit("DELETE", user.id, {}, { actorId: "test-admin" }));
     assert.equal(operation.status, "PENDING"); assert.ok(seenLost);
     const saved = await profiles.prisma.userSaga.findUnique({ where: { id: operation.operationId } });
+    assert.equal(saved.correlationId, flow);
     assert.equal(saved.attempts, 1); assert.ok(saved.nextAttemptAt > new Date());
     const active = await auth.findById(user.id); if (active) assert.equal(active.status, "DELETING");
-    await resume(operation.operationId);
+    await require("../shared/lib/trace-context").runWithContext({ correlationId: "unrelated-worker-context" }, () => resume(operation.operationId));
+    const deletedEvent = await auth.prisma.authOutboxEvent.findFirst({ where: { aggregateId: user.id, eventType: "auth.user_deleted" } });
+    assert.equal(deletedEvent.correlationId, flow);
     assert.equal(await auth.findById(user.id), null); assert.equal(await profiles.findProfileByUserId(user.id), null);
     assert.equal((await bookings.findBooking(held.booking.id)).userId, null);
     const repeated = await coordinator().submit("DELETE", user.id, {}, {}); assert.equal(repeated.operationId, operation.operationId); assert.equal(repeated.status, "COMPLETED");

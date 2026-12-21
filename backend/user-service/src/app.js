@@ -33,7 +33,7 @@ createBroker({
     new OutboxWorker({ repository, broker, logger: config.logger }).start();
   })
   .catch((error) =>
-    config.logger.error("User broker failed", { reason: error.message }),
+    config.logger.error("User broker failed", { error }),
   );
 app.set("database", require("./data/prisma").prisma);
 module.exports = app;

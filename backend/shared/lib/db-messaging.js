@@ -1,6 +1,7 @@
 const crypto = require("node:crypto");
 const { AppError } = require("./errors");
 const { createEvent } = require("../events/envelope");
+const { createLogger } = require("./logger");
 function canonical(value) {
   if (value === undefined) return null;
   if (value === null || typeof value !== "object") return value;
@@ -29,10 +30,12 @@ async function enqueue(tx, model, type, aggregateId, payload, correlationId) {
       eventType: type,
       aggregateId,
       schemaVersion: event.schema_version,
-      correlationId: correlationId || null,
+      correlationId: event.correlation_id,
       payload: event.payload,
     },
   });
+  createLogger().info("Event enqueued in transaction", { eventId: event.event_id, eventType: type,
+    correlationId: event.correlation_id, operationId: event.operation_id });
   return event;
 }
 async function idempotent(tx, { userId, operation, key, input }, action) {
@@ -72,12 +75,15 @@ async function consumeOnce(prisma, consumer, event, action) {
       "INVALID_EVENT",
       "Event contract requires event_id and event_type.",
     );
+  require("../events/contracts").validateConsumerEvent(consumer, event);
   return prisma.$transaction(
     async (tx) => {
       await lock(tx, [`inbox:${consumer}:${event.event_id}`]);
       const where = { consumer_eventId: { consumer, eventId: event.event_id } };
-      if (await tx.messageInbox.findUnique({ where }))
+      if (await tx.messageInbox.findUnique({ where })) {
+        createLogger().info("Duplicate event ignored", { eventId: event.event_id, consumer });
         return { duplicate: true };
+      }
       const result = await action(tx, event.payload || {});
       await tx.messageInbox.create({
         data: { consumer, eventId: event.event_id },

@@ -1,3 +1,4 @@
+const { runWithContext } = require("./trace-context");
 class OutboxWorker {
   constructor({
     repository,
@@ -59,27 +60,32 @@ class OutboxWorker {
             event_type: event.eventType,
             aggregate_id: event.aggregateId,
             schema_version: event.schemaVersion,
-            correlation_id: event.correlationId,
+            correlation_id: event.correlationId || event.eventId,
+            operation_id: event.payload?.operationId || event.aggregateId,
             payload: event.payload,
           };
 
           await this.broker.publish(eventPayload);
           await this.repository.markOutboxPublished(event.eventId);
+          this.logger.info("Outbox event published", { eventId: event.eventId, eventType: event.eventType,
+            correlationId: eventPayload.correlation_id, operationId: eventPayload.operation_id });
         } catch (error) {
+          this.logger.warn("Outbox publish failed, will retry", {
+            eventId: event.eventId,
+            correlationId: event.correlationId || event.eventId,
+            errorCode: error.code || "OUTBOX_PUBLISH_FAILED",
+            error,
+          });
           if (this.repository.markOutboxFailed)
             await this.repository.markOutboxFailed(
               event.eventId,
               event.attempts || 0,
             );
-          this.logger.warn("Outbox publish failed, will retry", {
-            eventId: event.eventId,
-            reason: error.message,
-          });
           break;
         }
       }
     } catch (error) {
-      this.logger.error("Outbox processing error", { reason: error.message });
+      this.logger.error("Outbox processing error", { errorCode: "OUTBOX_WORKER_FAILED", error });
     } finally {
       this.isRunning = false;
     }

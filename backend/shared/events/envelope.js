@@ -1,4 +1,5 @@
 const { createId } = require("../utils/ids");
+const { context } = require("../lib/trace-context");
 
 function createEvent(eventType, aggregateId, correlationId, payload, schemaVersion = "v1") {
   return {
@@ -7,7 +8,8 @@ function createEvent(eventType, aggregateId, correlationId, payload, schemaVersi
     schema_version: schemaVersion,
     occurred_at: new Date().toISOString(),
     aggregate_id: aggregateId,
-    correlation_id: correlationId,
+    correlation_id: correlationId || context().correlationId || createId("flow"),
+    operation_id: payload?.operationId || context().operationId || aggregateId,
     payload,
   };
 }

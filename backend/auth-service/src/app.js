@@ -28,7 +28,7 @@ createBroker({
     new OutboxWorker({ repository, broker, logger: config.logger }).start();
   })
   .catch((error) =>
-    config.logger.error("Auth broker failed", { reason: error.message }),
+    config.logger.error("Auth broker failed", { error }),
   );
 app.set("database", require("./data/prisma").prisma);
 module.exports = app;
