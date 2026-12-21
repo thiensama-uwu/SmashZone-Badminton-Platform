@@ -4,14 +4,11 @@ import { usersApi, notificationsApi } from '../../api/index';
 import { authApi } from '../../api/auth';
 import { uploadsApi } from '../../api/uploads';
 import { useAuth } from '../../contexts/useAuth';
-
-function timeAgo(dateStr) {
-  const diff = (Date.now() - new Date(dateStr).getTime()) / 1000;
-  if (diff < 60) return 'Vừa xong';
-  if (diff < 3600) return `${Math.floor(diff / 60)} phút trước`;
-  if (diff < 86400) return `${Math.floor(diff / 3600)} giờ trước`;
-  return `${Math.floor(diff / 86400)} ngày trước`;
-}
+import {
+  formatNotificationLabel,
+  formatNotificationTimeAgo,
+  isReminderNotification,
+} from '../../utils/notifications';
 
 export default function AdminProfilePage() {
   const { user, updateUser } = useAuth();
@@ -240,10 +237,10 @@ export default function AdminProfilePage() {
               </div>
               <div className="flex-1 min-w-0">
                 <p className={`text-sm ${!n.readAt ? 'font-semibold text-on-surface' : 'font-medium text-on-surface-variant'}`}>
-                  {n.eventType?.replace(/_/g, ' ')}
+                  {formatNotificationLabel(n.eventType)}
                 </p>
-                <p className="text-xs text-on-surface-variant mt-0.5 truncate">{n.message}</p>
-                <p className="text-[11px] text-outline mt-1">{timeAgo(n.createdAt)}</p>
+                <p className={`text-xs text-on-surface-variant mt-0.5 ${isReminderNotification(n) ? 'break-words whitespace-normal' : 'truncate'}`}>{n.message}</p>
+                <p className="text-[11px] text-outline mt-1">{formatNotificationTimeAgo(n.createdAt)}</p>
               </div>
               {!n.readAt && <span className="w-2 h-2 rounded-full bg-primary mt-2 shrink-0 animate-pulse" />}
             </div>

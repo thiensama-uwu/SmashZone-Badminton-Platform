@@ -40,6 +40,20 @@ export const notificationsApi = {
     }),
 };
 
+export const remindersApi = {
+  status: () => request("GET", "/reminders/status"),
+
+  logs: (params = {}) => {
+    const q = new URLSearchParams(params).toString();
+    return request("GET", `/reminders/logs${q ? `?${q}` : ""}`);
+  },
+
+  trigger: (leadHours) =>
+    request("POST", "/reminders/trigger", {
+      body: leadHours !== undefined ? { leadHours } : {},
+    }),
+};
+
 export const usersApi = {
   getProfile: () => request("GET", "/users/me"),
 

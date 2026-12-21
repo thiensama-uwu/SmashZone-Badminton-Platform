@@ -10,11 +10,13 @@ import {
   CheckCircle,
   DollarSign,
   Undo2,
+  BellRing,
 } from "lucide-react";
 import { bookingsApi } from "../../api/bookings";
 import { courtsApi } from "../../api/courts";
 import { useApi, clearCache } from "../../hooks/useApi";
 import AsyncState from "../../components/AsyncState";
+import ReminderMonitorModal from "../../components/admin/ReminderMonitorModal";
 import { useToast } from "../../contexts/useToast";
 
 const statusConfig = {
@@ -111,6 +113,7 @@ export default function BookingManagementPage() {
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState(null);
   const [showCreate, setShowCreate] = useState(false);
+  const [showReminders, setShowReminders] = useState(false);
   const [isPending, startTransition] = useTransition();
 
   const fetcher = useCallback(() => {
@@ -130,20 +133,9 @@ export default function BookingManagementPage() {
     },
   );
 
-  // Load courts for name resolution (YC16)
-  const courtsFetcher = useCallback(
-    () => courtsApi.list({ includeInactive: true }),
-    [],
-  );
-  const { data: courtsData } = useApi("admin:courts:all", courtsFetcher, {
-    ttlMs: 120_000,
-  });
-  const courtsList =
-    courtsData?.items || (Array.isArray(courtsData) ? courtsData : []);
-  const getCourtName = (courtId) => {
-    const court = courtsList.find((c) => c.id === courtId);
-    return court?.name || courtId;
-  };
+  // Court name enriched by API Gateway composition (/bookings/history)
+  const getCourtName = (booking) =>
+    booking?.courtName || booking?.court?.name || booking?.courtId || "—";
   // YC16: Get customer name from booking data
   const getCustomerName = (booking) => {
     if (booking.origin === "staff_manual") {
@@ -254,6 +246,13 @@ export default function BookingManagementPage() {
         <h1 className="text-xl font-bold text-on-surface">Quản lý booking</h1>
         <div className="flex items-center gap-2">
           <button
+            type="button"
+            onClick={() => setShowReminders(true)}
+            className="flex items-center gap-1.5 px-3 h-9 rounded-xl text-sm font-medium text-on-surface border border-outline-variant/30 hover:bg-surface-low transition-colors"
+          >
+            <BellRing size={15} /> Nhắc lịch
+          </button>
+          <button
             onClick={() => setShowCreate(true)}
             className="flex items-center gap-1.5 px-4 h-9 rounded-xl text-sm font-semibold text-white bg-primary hover:bg-primary-active transition-opacity"
           >
@@ -301,7 +300,7 @@ export default function BookingManagementPage() {
                   </span>,
                 ],
                 ["Khách hàng", getCustomerName(selected)],
-                ["Sân", getCourtName(selected.courtId)],
+                ["Sân", getCourtName(selected)],
                 ["Ngày", selected.date],
               ].map(([label, value], i) => (
                 <div key={i} className="flex justify-between items-center">
@@ -522,7 +521,12 @@ export default function BookingManagementPage() {
                     onClick={() => setSelected(b)}
                   >
                     <td className="p-4 font-mono font-medium text-on-surface">
-                      {b.bookingCode}
+                      <div>{b.bookingCode}</div>
+                      {(b.courtName || b.court?.name) && (
+                        <div className="text-xs font-sans font-normal text-on-surface-variant mt-0.5 truncate max-w-[180px]">
+                          {b.courtName || b.court?.name}
+                        </div>
+                      )}
                     </td>
                     <td className="p-4 text-on-surface-variant hidden sm:table-cell">
                       {formatBookingDate(b.createdAt)}
@@ -584,6 +588,9 @@ export default function BookingManagementPage() {
             doRefresh();
           }}
         />
+      )}
+      {showReminders && (
+        <ReminderMonitorModal onClose={() => setShowReminders(false)} />
       )}
     </div>
   );

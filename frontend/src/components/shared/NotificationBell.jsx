@@ -3,33 +3,12 @@ import { createPortal } from "react-dom";
 import { Bell } from "lucide-react";
 import { notificationsApi } from "../../api";
 import { useAuth } from "../../contexts/useAuth";
-
-function timeAgo(dateStr) {
-  const ts = new Date(dateStr).getTime();
-  if (Number.isNaN(ts)) return "";
-  const diff = (Date.now() - ts) / 1000;
-  if (diff < 60) return "Vừa xong";
-  if (diff < 3600) return `${Math.floor(diff / 60)} phút trước`;
-  if (diff < 86400) return `${Math.floor(diff / 3600)} giờ trước`;
-  return `${Math.floor(diff / 86400)} ngày trước`;
-}
-
-function formatEventLabel(eventType) {
-  const map = {
-    "booking.confirmed": "Đặt sân thành công",
-    "booking.cancelled": "Đặt sân đã bị hủy",
-    "booking.rescheduled": "Đặt sân đã được đổi lịch",
-    "booking.refunded": "Hoàn tiền booking thành công",
-    "booking.expired": "Giữ chỗ đã hết hạn",
-    "booking.reminder": "Nhắc lịch chơi sắp tới",
-    "payment.failed": "Thanh toán thất bại",
-  };
-  return map[eventType] || "Thông báo mới";
-}
-
-function getRelatedBookingId(item) {
-  return item?.payload?.bookingId || item?.aggregateId || null;
-}
+import {
+  formatNotificationLabel,
+  formatNotificationTimeAgo,
+  getRelatedBookingId,
+  isReminderNotification,
+} from "../../utils/notifications";
 
 export default function NotificationBell({
   buttonClassName = "",
@@ -61,7 +40,7 @@ export default function NotificationBell({
       const data = await notificationsApi.list();
       setNotifications(data.items || []);
     } catch {
-      setNotifications([]);
+      if (!silent) setNotifications([]);
     } finally {
       if (!silent) setLoading(false);
     }
@@ -110,9 +89,19 @@ export default function NotificationBell({
     const next = !open;
     if (next && buttonRef.current) {
       const rect = buttonRef.current.getBoundingClientRect();
+      const below = window.innerHeight - rect.bottom;
+      const above = rect.top;
+      const openUp = below < 480 && above > below;
+      const width = Math.min(360, window.innerWidth * 0.9);
       setDropdownPosition({
-        top: rect.bottom + 8,
-        right: window.innerWidth - rect.right,
+        ...(openUp
+          ? { bottom: window.innerHeight - rect.top + 8 }
+          : { top: rect.bottom + 8 }),
+        maxHeight: Math.max(200, (openUp ? above : below) - 16),
+        right: Math.max(
+          8,
+          Math.min(window.innerWidth - rect.right, window.innerWidth - width - 8),
+        ),
       });
     }
     setOpen(next);
@@ -210,8 +199,8 @@ export default function NotificationBell({
             className={`w-[360px] max-w-[90vw] rounded-xl border border-hairline bg-canvas shadow-ambient ${panelClassName}`.trim()}
             style={{
               position: "fixed",
-              top: dropdownPosition.top,
-              right: dropdownPosition.right,
+              ...dropdownPosition,
+              overflowY: "auto",
               zIndex: 9999,
             }}
           >
@@ -272,13 +261,19 @@ export default function NotificationBell({
                       <p
                         className={`text-sm ${!item.readAt ? "font-semibold text-ink" : "font-medium text-body"}`}
                       >
-                        {formatEventLabel(item.eventType)}
+                        {formatNotificationLabel(item.eventType)}
                       </p>
-                      <p className="text-xs text-muted truncate mt-0.5">
+                      <p
+                        className={
+                          isReminderNotification(item)
+                            ? "text-xs text-muted break-words whitespace-normal mt-0.5"
+                            : "text-xs text-muted truncate mt-0.5"
+                        }
+                      >
                         {item.message}
                       </p>
                       <p className="text-[11px] text-muted-soft mt-1">
-                        {timeAgo(item.createdAt)}
+                        {formatNotificationTimeAgo(item.createdAt)}
                       </p>
                     </div>
                     {!item.readAt && (
